@@ -26,6 +26,7 @@ import static com.github.dockerjava.test.serdes.JSONTestHelper.testRoundTrip;
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
 
 public class PullImageResultCallbackTest {
@@ -53,5 +54,19 @@ public class PullImageResultCallbackTest {
         } catch (DockerClientException e) {
             assertThat(e.getMessage(), containsString("cccxxx/xxxccc:latest not found"));
         }
+    }
+
+    @Test
+    public void deprecatedCoreCallbackSurfacesPullErrorWhenStatusIsNull() throws Exception {
+        PullResponseItem item = testRoundTrip(PullResponseJSONSamples.pullImageResponse_error, PullResponseItem.class);
+        assertNull(item.getStatus());
+
+        com.github.dockerjava.core.command.PullImageResultCallback callback =
+                new com.github.dockerjava.core.command.PullImageResultCallback();
+        callback.onNext(item);
+        callback.onComplete();
+
+        DockerClientException error = assertThrows(DockerClientException.class, () -> callback.awaitCompletion());
+        assertThat(error.getMessage(), containsString("cccxxx/xxxccc:latest not found"));
     }
 }
