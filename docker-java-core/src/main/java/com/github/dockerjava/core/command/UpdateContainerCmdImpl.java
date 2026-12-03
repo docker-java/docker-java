@@ -2,6 +2,13 @@ package com.github.dockerjava.core.command;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.JsonSerializer;
+import com.fasterxml.jackson.databind.SerializerProvider;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.util.TokenBuffer;
 import com.github.dockerjava.api.command.UpdateContainerCmd;
 import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.model.BlkioRateDevice;
@@ -18,6 +25,7 @@ import org.apache.commons.lang3.builder.ToStringBuilder;
 
 import javax.annotation.CheckForNull;
 import javax.annotation.Nonnull;
+import java.io.IOException;
 import java.util.List;
 
 /**
@@ -111,6 +119,7 @@ public class UpdateContainerCmdImpl extends AbstrDockerCmd<UpdateContainerCmd, U
     private List<Ulimit> ulimits;
 
     @JsonProperty("RestartPolicy")
+    @JsonSerialize(using = RestartPolicyUpdateSerializer.class)
     private RestartPolicy restartPolicy;
 
     public UpdateContainerCmdImpl(UpdateContainerCmd.Exec exec, String containerId) {
@@ -525,5 +534,29 @@ public class UpdateContainerCmdImpl extends AbstrDockerCmd<UpdateContainerCmd, U
     @Override
     public int hashCode() {
         return HashCodeBuilder.reflectionHashCode(this);
+    }
+
+    private static final class RestartPolicyUpdateSerializer extends JsonSerializer<RestartPolicy> {
+
+        @Override
+        public void serialize(RestartPolicy policy, JsonGenerator generator, SerializerProvider serializers) throws IOException {
+            if (!"".equals(policy.getName()) || !Integer.valueOf(0).equals(policy.getMaximumRetryCount())) {
+                serializers.defaultSerializeValue(policy, generator);
+                return;
+            }
+
+            // Docker ignores an empty policy name on update.
+            try (TokenBuffer buffer = new TokenBuffer(generator.getCodec(), false)) {
+                serializers.defaultSerializeValue(policy, buffer);
+                try (JsonParser parser = buffer.asParser()) {
+                    ObjectNode requestPolicy = parser.readValueAsTree();
+                    if ("".equals(requestPolicy.path("Name").textValue())
+                            && requestPolicy.path("MaximumRetryCount").asInt(-1) == 0) {
+                        requestPolicy.put("Name", "no");
+                    }
+                    serializers.defaultSerializeValue(requestPolicy, generator);
+                }
+            }
+        }
     }
 }
