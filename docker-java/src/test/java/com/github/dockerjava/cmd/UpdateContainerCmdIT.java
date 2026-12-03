@@ -97,6 +97,22 @@ public class UpdateContainerCmdIT extends CmdIT {
         assertThat(after.getHostConfig().getRestartPolicy().getName(), is("no"));
     }
 
+    @Test
+    public void updateContainerWithoutChangingRestartPolicy() {
+        assumeThat("API version should be >= 1.22", dockerRule, isGreaterOrEqual(VERSION_1_22));
+        String containerId = dockerRule.getClient().createContainerCmd(DEFAULT_IMAGE)
+                .withHostConfig(HostConfig.newHostConfig().withRestartPolicy(RestartPolicy.alwaysRestart()))
+                .exec().getId();
+
+        dockerRule.getClient().updateContainerCmd(containerId)
+                .withCpuShares(512)
+                .exec();
+
+        HostConfig config = dockerRule.getClient().inspectContainerCmd(containerId).exec().getHostConfig();
+        assertThat(config.getCpuShares(), is(512));
+        assertThat(config.getRestartPolicy().getName(), is("always"));
+    }
+
     @Ignore("impossible to serder because model bundled in cmd")
     @Test
     public void serDerDocs1() throws IOException {
