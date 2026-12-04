@@ -5,8 +5,6 @@ args:
 agent: ${{ env.args.agent }}
 workspace: .
 sandboxOptions:
-  cpus: 4
-  memory: 8g
   skills: off
 kits:
   - ./.sbx/jdk
