@@ -5,6 +5,7 @@ import com.github.dockerjava.api.command.CreateContainerResponse;
 import com.github.dockerjava.api.command.InspectContainerResponse;
 import com.github.dockerjava.api.exception.DockerException;
 import com.github.dockerjava.api.model.HostConfig;
+import com.github.dockerjava.api.model.RestartPolicy;
 import com.github.dockerjava.core.command.UpdateContainerCmdImpl;
 import com.github.dockerjava.test.serdes.JSONTestHelper;
 import org.junit.Ignore;
@@ -77,6 +78,39 @@ public class UpdateContainerCmdIT extends CmdIT {
 //        assertThat(afterHostConfig.getMemoryReservation(), is(209715200L));
 //       assertThat(afterHostConfig.getMemorySwap(), is(514288000L));
 
+    }
+
+    @Test
+    public void updateContainerToDisableRestartPolicy() {
+        assumeThat("API version should be >= 1.22", dockerRule, isGreaterOrEqual(VERSION_1_22));
+        String containerId = dockerRule.getClient().createContainerCmd(DEFAULT_IMAGE)
+                .withHostConfig(HostConfig.newHostConfig().withRestartPolicy(RestartPolicy.alwaysRestart()))
+                .exec().getId();
+        InspectContainerResponse before = dockerRule.getClient().inspectContainerCmd(containerId).exec();
+        assertThat(before.getHostConfig().getRestartPolicy().getName(), is("always"));
+
+        dockerRule.getClient().updateContainerCmd(containerId)
+                .withRestartPolicy(RestartPolicy.noRestart())
+                .exec();
+
+        InspectContainerResponse after = dockerRule.getClient().inspectContainerCmd(containerId).exec();
+        assertThat(after.getHostConfig().getRestartPolicy().getName(), is("no"));
+    }
+
+    @Test
+    public void updateContainerWithoutChangingRestartPolicy() {
+        assumeThat("API version should be >= 1.22", dockerRule, isGreaterOrEqual(VERSION_1_22));
+        String containerId = dockerRule.getClient().createContainerCmd(DEFAULT_IMAGE)
+                .withHostConfig(HostConfig.newHostConfig().withRestartPolicy(RestartPolicy.alwaysRestart()))
+                .exec().getId();
+
+        dockerRule.getClient().updateContainerCmd(containerId)
+                .withCpuShares(512)
+                .exec();
+
+        HostConfig config = dockerRule.getClient().inspectContainerCmd(containerId).exec().getHostConfig();
+        assertThat(config.getCpuShares(), is(512));
+        assertThat(config.getRestartPolicy().getName(), is("always"));
     }
 
     @Ignore("impossible to serder because model bundled in cmd")
