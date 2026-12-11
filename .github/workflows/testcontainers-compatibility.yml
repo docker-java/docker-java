@@ -1,0 +1,189 @@
+name: Testcontainers compatibility
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+    inputs:
+      tc_release_ref:
+        description: Optional stable source ref override
+        type: string
+      tc_main_ref:
+        description: Optional default branch source ref override
+        type: string
+      control:
+        description: Published Docker Java control
+        type: choice
+        options: [on-failure, always, never]
+        default: on-failure
+  push:
+    branches: [main]
+    paths: &paths
+      - 'docker-java-api/**'
+      - 'docker-java-core/**'
+      - 'docker-java-transport/**'
+      - 'docker-java-transport-zerodep/**'
+      - 'docker-java-transport-httpclient5/**'
+      - 'docker-java-bom/**'
+      - 'pom.xml'
+      - 'mvnw'
+      - '.mvn/**'
+      - '.github/workflows/testcontainers-compatibility.yml'
+      - '.github/testcontainers-compat/**'
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tc-compat-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      release_sha: ${{ steps.refs.outputs.release_sha }}
+      main_sha: ${{ steps.refs.outputs.main_sha }}
+      release_tag: ${{ steps.refs.outputs.release_tag }}
+      main_ref: ${{ steps.refs.outputs.main_ref }}
+      api_check: ${{ steps.refs.outputs.api_check }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - id: refs
+        env:
+          TC_RELEASE_REF: ${{ inputs.tc_release_ref }}
+          TC_MAIN_REF: ${{ inputs.tc_main_ref }}
+        run: .github/testcontainers-compat/resolve-tc-refs.sh "$RUNNER_TEMP/refs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: tc-compat-refs
+          path: ${{ runner.temp }}/refs
+          retention-days: 14
+  compat:
+    name: Testcontainers ${{ matrix.target }}
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [release, main]
+    env:
+      TARGET: ${{ matrix.target }}
+      TC_EXPECTED_SHA: ${{ matrix.target == 'release' && needs.resolve.outputs.release_sha || needs.resolve.outputs.main_sha }}
+      CONTROL: ${{ inputs.control || 'on-failure' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: testcontainers/testcontainers-java
+          ref: ${{ env.TC_EXPECTED_SHA }}
+          path: tc
+          persist-credentials: false
+      - name: Initialize isolated directories
+        run: |
+          printf 'WORK=%s/tc-compat\nGRADLE_USER_HOME=%s/tc-compat/gradle-home\nCANDIDATE_JSON=%s/tc-compat/build/candidate.json\n' "$RUNNER_TEMP" "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Record resolved refs
+        env:
+          RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+          MAIN_SHA: ${{ needs.resolve.outputs.main_sha }}
+          RELEASE_REF: ${{ needs.resolve.outputs.release_tag }}
+          MAIN_REF: ${{ needs.resolve.outputs.main_ref }}
+          API_CHECK: ${{ needs.resolve.outputs.api_check }}
+        run: |
+          mkdir -p "$WORK"
+          python3 -I - <<'PY'
+          import json, os, pathlib
+          e=os.environ
+          pathlib.Path(e['WORK'],'refs.json').write_text(json.dumps(dict(release_tag=e['RELEASE_REF'] or 'latest stable (see resolve artifact)', main_ref=e['MAIN_REF'] or 'default branch (see resolve artifact)', release_sha=e['RELEASE_SHA'], main_sha=e['MAIN_SHA'], api_check=e['API_CHECK'])))
+          PY
+      - name: Build isolated candidate
+        id: build
+        run: .github/testcontainers-compat/build-docker-java.sh "$WORK/build"
+      - name: Candidate core suites
+        id: candidate
+        timeout-minutes: 60
+        continue-on-error: true
+        run: .github/testcontainers-compat/run-tc-suite.sh candidate "$GITHUB_WORKSPACE/tc" "$WORK/suite"
+      - name: Verify candidate provenance
+        id: provenance
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          CANDIDATE_OUTCOME: ${{ steps.candidate.outcome }}
+        run: |
+          set -euo pipefail
+          dest="$WORK/suite/candidate"
+          shadow=$(find "$dest/shadow" -name 'testcontainers*.jar' ! -name '*sources*' ! -name '*javadoc*' -print -quit)
+          python3 -I .github/testcontainers-compat/verify_provenance.py --mode candidate --candidate-json "$CANDIDATE_JSON" --provenance-dir "$dest" --shadow-jar "$shadow" --baseline-version "$(cat "$dest/baseline-version.txt")" > "$dest/verification.log" 2>&1
+      - name: Baseline control and bounded confirmation
+        id: control
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 75
+        env:
+          CANDIDATE_OUTCOME: ${{ steps.candidate.outcome }}
+          PROVENANCE_OUTCOME: ${{ steps.provenance.outcome }}
+        run: |
+          set -euo pipefail
+          helper=.github/testcontainers-compat
+          if [[ $CONTROL != always && ( $CONTROL == never || ( $CANDIDATE_OUTCOME == success && $PROVENANCE_OUTCOME == success ) ) ]]; then exit 0; fi
+          "$helper/run-tc-suite.sh" baseline "$GITHUB_WORKSPACE/tc" "$WORK/suite" || true
+          dest="$WORK/suite/baseline"
+          shadow=$(find "$dest/shadow" -name 'testcontainers*.jar' ! -name '*sources*' ! -name '*javadoc*' -print -quit 2>/dev/null || true)
+          if python3 -I "$helper/verify_provenance.py" --mode baseline --candidate-json "$CANDIDATE_JSON" --provenance-dir "$dest" --shadow-jar "$shadow" --baseline-version "$(cat "$dest/baseline-version.txt")" > "$dest/verification.log" 2>&1; then
+            touch "$dest/verified"
+          fi
+          python3 -I "$helper/analyze.py" --target "$TARGET" --candidate-dir "$WORK/suite/candidate" --baseline-dir "$dest" --refs "$WORK/refs.json" --candidate-json "$CANDIDATE_JSON" --out "$WORK/analysis" --emit-confirm-filter "$WORK/confirm-filter.txt"
+          if [[ -s $WORK/confirm-filter.txt && -e $dest/verified ]]; then
+            for mode in candidate baseline; do
+              TC_TIMEOUT_SECONDS=480 "$helper/run-tc-suite.sh" "$mode" "$GITHUB_WORKSPACE/tc" "$WORK/confirm" "$WORK/confirm-filter.txt" || true
+              dest="$WORK/confirm/$mode"
+              shadow=$(find "$dest/shadow" -name 'testcontainers*.jar' ! -name '*sources*' ! -name '*javadoc*' -print -quit 2>/dev/null || true)
+              if python3 -I "$helper/verify_provenance.py" --mode "$mode" --candidate-json "$CANDIDATE_JSON" --provenance-dir "$dest" --shadow-jar "$shadow" --baseline-version "$(cat "$dest/baseline-version.txt")" > "$dest/verification.log" 2>&1; then touch "$dest/verified"; fi
+            done
+          fi
+      - name: Analyze and summarize
+        if: ${{ always() && steps.build.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ -d $WORK/suite/baseline ]]; then args+=(--baseline-dir "$WORK/suite/baseline"); fi
+          if [[ -d $WORK/confirm ]]; then args+=(--confirm-dir "$WORK/confirm"); fi
+          python3 -I .github/testcontainers-compat/analyze.py --target "$TARGET" --candidate-dir "$WORK/suite/candidate" --refs "$WORK/refs.json" --candidate-json "$CANDIDATE_JSON" --out "$WORK/analysis" "${args[@]}"
+          cat "$WORK/analysis/diagnostic.md" >> "$GITHUB_STEP_SUMMARY"
+          for name in java.txt gradle.txt docker.json; do
+            printf '\n<details><summary>%s</summary>\n\n```text\n' "$name" >> "$GITHUB_STEP_SUMMARY"
+            cat "$WORK/suite/candidate/$name" >> "$GITHUB_STEP_SUMMARY" || true
+            printf '\n```\n</details>\n' >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: tc-compat-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/tc-compat/analysis
+            ${{ runner.temp }}/tc-compat/suite
+            ${{ runner.temp }}/tc-compat/confirm
+            ${{ runner.temp }}/tc-compat/refs.json
+            ${{ runner.temp }}/tc-compat/build/*.log
+            ${{ runner.temp }}/tc-compat/build/*.txt
+            ${{ runner.temp }}/tc-compat/build/candidate.json
+          retention-days: 14
+      - name: Preserve candidate failure
+        if: always()
+        env:
+          CANDIDATE_OUTCOME: ${{ steps.candidate.outcome }}
+          PROVENANCE_OUTCOME: ${{ steps.provenance.outcome }}
+        run: |
+          [[ $CANDIDATE_OUTCOME == success && $PROVENANCE_OUTCOME == success ]]
