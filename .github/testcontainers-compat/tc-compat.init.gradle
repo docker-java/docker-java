@@ -1,0 +1,81 @@
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.tasks.testing.Test
+
+// Install before shading.gradle resolves api/shaded in afterEvaluate.
+def owner = gradle
+while (owner.parent != null) owner = owner.parent
+def props = owner.startParameter.projectProperties
+def mode = props['tcCompat.mode']
+if (!(mode in ['candidate', 'baseline'])) throw new GradleException('tcCompat.mode must be candidate or baseline')
+def output = new File(props['tcCompat.out'])
+def digest = { File f -> MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
+def writeJson = { String name, data ->
+    output.mkdirs()
+    new File(output, name).text = JsonOutput.prettyPrint(JsonOutput.toJson(data)) + '\n'
+}
+allprojects { p ->
+    if (mode == 'candidate') {
+        repositories {
+            exclusiveContent {
+                forRepository { maven { name = 'dockerJavaCandidate'; url = uri(props['tcCompat.repo']) } }
+                filter { includeGroup('com.github.docker-java') }
+            }
+        }
+        configurations.configureEach {
+            resolutionStrategy.eachDependency {
+                if (requested.group == 'com.github.docker-java') {
+                    useVersion(props['tcCompat.version'])
+                    because('tc-compat candidate')
+                }
+            }
+        }
+    }
+    if (p.path == ':testcontainers') {
+        tasks.register('tcCompatCheckTasks') {
+            doLast {
+                ['test','jarFileTest'].each { name ->
+                    def task = p.tasks.findByName(name)
+                    if (!(task instanceof Test)) throw new GradleException("Missing core Test task: " + name)
+                    println(name)
+                }
+            }
+        }
+        tasks.register('tcCompatProvenance') {
+            doLast {
+                def configurationsData = [:]
+                ['compileClasspath','runtimeClasspath','testRuntimeClasspath','shaded','api','jarFileTestRuntimeClasspath'].each { name ->
+                    def c = p.configurations.getByName(name)
+                    def components = c.incoming.resolutionResult.allComponents.findAll {
+                        it.id instanceof ModuleComponentIdentifier && it.id.group == 'com.github.docker-java'
+                    }.collect { [artifact:it.id.module, version:it.id.version, reason:it.selectionReason.toString()] }
+                    def files = c.resolvedConfiguration.resolvedArtifacts.findAll { it.moduleVersion.id.group == 'com.github.docker-java' }.collect {
+                        [artifact:it.name, version:it.moduleVersion.id.version, file:it.file.canonicalPath, sha256:digest(it.file)]
+                    }
+                    configurationsData[name] = [components:components, files:files]
+                }
+                writeJson('provenance.json', [mode:mode, configurations:configurationsData])
+            }
+        }
+        tasks.withType(Test).configureEach { t ->
+            if (t.name in ['test','jarFileTest']) {
+                outputs.upToDateWhen { false }
+                doFirst {
+                    writeJson(t.name + '-classpath.json', t.classpath.files.collect {
+                        [file:it.canonicalPath, sha256:it.isFile() ? digest(it) : null]
+                    })
+                }
+            }
+        }
+    }
+}
+gradle.buildFinished {
+    def p = gradle.rootProject.findProject(':testcontainers')
+    if (p != null) {
+        writeJson('task-states.json', ['test','jarFileTest'].collectEntries { name ->
+            def state = p.tasks.getByName(name).state
+            [(name): [executed:state.executed, skipped:state.skipped, failure:state.failure?.toString()]]
+        })
+    }
+}
