@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import sys
 import zipfile
+import xml.etree.ElementTree as ET
 
 
 def sha(path):
@@ -25,6 +26,22 @@ def class_names(path, prefix):
 
 def verify(mode, candidate, directory, shadow, baseline_version):
     directory = Path(directory)
+    try:
+        states = json.loads((directory/'task-states.json').read_text())
+    except (OSError, ValueError):
+        states = {}
+    for task in ('test', 'jarFileTest'):
+        files = sorted((directory/'test-results'/task).rglob('TEST-*.xml'))
+        require(files, f'results: {task} missing/empty')
+        testcases = 0
+        for file in files:
+            try:
+                testcases += sum(1 for _ in ET.parse(file).getroot().iter('testcase'))
+            except (ET.ParseError, OSError) as e:
+                raise ValueError(f'results: {task} unparseable: {e}') from e
+        require(testcases > 0, f'results: {task} empty')
+        require(states.get(task, {}).get('executed') is True and states.get(task, {}).get('skipped') is False,
+                f'results: {task} not executed')
     repo = Path(candidate['repo']).resolve()
     data = json.loads((directory / 'provenance.json').read_text())
     expected = candidate['version'] if mode == 'candidate' else baseline_version

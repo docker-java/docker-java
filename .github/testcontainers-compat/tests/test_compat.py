@@ -24,6 +24,18 @@ def result(failures=(), complete=True, infra=False):
     return dict(tests={k:dict(state='failed' if k in failures else 'passed',exception='Error',message='port 12345 id abcdef123456 at 2026-12-11T09:23:30Z',trace='at org.testcontainers.Foo.bar(Foo.java:123)') for k in ('Foo#one','Foo#two')}, complete=complete, infrastructure=infra, provenance_ok=True, status={'exit_code': 1 if failures else 0})
 
 
+def complete_results(root):
+    states = {}
+    for task in ('test', 'jarFileTest'):
+        folder = root/'test-results'/task
+        folder.mkdir(parents=True)
+        (folder/'TEST-Fixture.xml').write_text('<testsuite><testcase classname="Fixture" name="'+task+'"/></testsuite>')
+        states[task] = dict(executed=True, skipped=False)
+    (root/'task-states.json').write_text(json.dumps(states))
+    (root/'status.json').write_text('{"exit_code":0}')
+    (root/'verification.log').write_text('PROVENANCE OK: '+root.name+'\n')
+
+
 class Analysis(unittest.TestCase):
     def test_categories(self):
         c,b=result(['Foo#one']),result()
@@ -96,6 +108,7 @@ class Provenance(unittest.TestCase):
         with zipfile.ZipFile(shadow,'w') as z: z.writestr('org/testcontainers/shaded/com/github/dockerjava/core/Client.class',b'fixture')
         cp.append(dict(file=str(shadow),sha256=v.sha(shadow)))
         (root/'test-classpath.json').write_text(json.dumps(cp))
+        complete_results(root)
         return dict(repo=str(repo),version='unique',files=files),shadow,cp
 
     def test_good_duplicate_and_published(self):
@@ -115,6 +128,79 @@ class Provenance(unittest.TestCase):
             with zipfile.ZipFile(shadow,'a') as z: z.writestr('com/github/dockerjava/Leaked.class',b'leak')
             with self.assertRaisesRegex(ValueError,'unrelocated'): v.verify('candidate',c,p,shadow,'3.7.1')
 
+
+
+class TaskCompleteness(unittest.TestCase):
+    def test_both_tasks_positive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            p=Path(temp); c,shadow,_=Provenance().fixture(p)
+            v.verify('candidate',c,p,shadow,'3.7.1')
+            parsed=a.side(p)
+            self.assertTrue(parsed['complete'])
+            self.assertEqual(a.classify(parsed,None)[0],'passed')
+            for task in ('test','jarFileTest'):
+                self.assertEqual(parsed['task_results'][task],dict(xml_files=1,testcases=1,parse_errors=[]))
+            # The same completion gate applies to published baseline verification.
+            data=json.loads((p/'provenance.json').read_text()); data['mode']='baseline'
+            (p/'provenance.json').write_text(json.dumps(data))
+            v.verify('baseline',dict(c,repo=str(p/'unused-candidate')),p,shadow,'unique')
+
+    def reject_shaded(self, defect):
+        import shutil
+        with tempfile.TemporaryDirectory() as temp:
+            p=Path(temp); c,shadow,_=Provenance().fixture(p)
+            folder=p/'test-results/jarFileTest'; xml=folder/'TEST-Fixture.xml'
+            if defect=='missing': shutil.rmtree(folder)
+            elif defect=='empty': xml.unlink()
+            elif defect=='malformed': (folder/'TEST-Broken.xml').write_text('<testsuite>')
+            elif defect=='zero': xml.write_text('<testsuite/>')
+            elif defect=='skipped':
+                states=json.loads((p/'task-states.json').read_text())
+                states['jarFileTest']['skipped']=True
+                (p/'task-states.json').write_text(json.dumps(states))
+            for mode in ('candidate','baseline'):
+                with self.subTest(mode=mode):
+                    with self.assertRaisesRegex(ValueError,'results: jarFileTest'):
+                        v.verify(mode,c,p,shadow,'unique')
+            parsed=a.side(p)
+            self.assertFalse(parsed['complete'])
+            self.assertNotEqual(a.classify(parsed,None)[0],'passed')
+
+    def test_missing_shaded_results(self): self.reject_shaded('missing')
+    def test_empty_shaded_results(self): self.reject_shaded('empty')
+    def test_malformed_shaded_results(self): self.reject_shaded('malformed')
+    def test_zero_shaded_testcases(self): self.reject_shaded('zero')
+    def test_skipped_shaded_task(self): self.reject_shaded('skipped')
+
+
+class ConfirmationAttribution(unittest.TestCase):
+    def test_valid_confirmation(self):
+        c,b=result(['Foo#one']),result()
+        self.assertEqual(a.reproduced_deltas(c,b,c,b),['Foo#one'])
+        self.assertEqual(a.classify(c,b,c,b)[0],'docker-java-regression')
+
+    def reject_confirmation(self, defect):
+        import copy
+        c,b=result(['Foo#one']),result()
+        cc,bc=copy.deepcopy(c),copy.deepcopy(b)
+        if defect=='candidate-duplicates':
+            entry=cc['tests']['Foo#one']
+            entry['instances']=[entry.copy(),entry.copy()]
+            cc['ambiguous_failures']=['Foo#one']
+        elif defect=='baseline-duplicates':
+            entry=bc['tests']['Foo#one']
+            entry['instances']=[entry.copy(),dict(entry,state='failed')]
+        elif defect=='incomplete': cc['complete']=False
+        from unittest.mock import patch
+        with patch.object(a,'reproduced_deltas',wraps=a.reproduced_deltas) as checked:
+            self.assertEqual(a.classify(c,b,cc,bc)[0],'inconclusive')
+            checked.assert_called_once_with(c,b,cc,bc)
+        self.assertEqual(a.reproduced_deltas(c,b,cc,bc),[])
+        self.assertEqual(a.classify(c,b,cc,bc)[1],'Candidate-only failures not reproduced unambiguously')
+
+    def test_duplicate_failing_confirmation(self): self.reject_confirmation('candidate-duplicates')
+    def test_duplicate_baseline_confirmation(self): self.reject_confirmation('baseline-duplicates')
+    def test_incomplete_confirmation(self): self.reject_confirmation('incomplete')
 
 
 class RefResolution(unittest.TestCase):
@@ -170,6 +256,43 @@ class RunnerEnvironment(unittest.TestCase):
             self.assertEqual(json.loads((side/'status.json').read_text())['exit_code'],3)
             self.assertTrue((side/'environment.txt').exists())
             self.assertEqual(a.classify(a.side(side),None)[0],'environment')
+
+
+class RelativeFilter(unittest.TestCase):
+    def run_filter(self, missing=False):
+        import os
+        import subprocess
+        with tempfile.TemporaryDirectory() as temp:
+            p=Path(temp); tc=p/'tc'; (tc/'core').mkdir(parents=True)
+            (tc/'core/build.gradle').write_text("api platform('com.github.docker-java:docker-java-bom:3.7.1')")
+            (p/'rel').mkdir(); (p/'rel/filter.txt').write_text('org.Foo\n')
+            manifest=p/'candidate.json'; manifest.write_text(json.dumps(dict(repo=str(p/'repo'),version='unique')))
+            bin=p/'bin'; bin.mkdir()
+            for name,body in [('git','printf "%s\\n" '+'a'*40),('docker','exit 0')]:
+                f=bin/name; f.write_text('#!/bin/sh\n'+body+'\n'); f.chmod(0o755)
+            wrapper=tc/'gradlew'
+            wrapper.write_text('''#!/usr/bin/env python3
+import json,os,sys
+with open(os.environ['ARG_LOG'],'a') as f: f.write(json.dumps(sys.argv[1:])+'\\n')
+if ':testcontainers:tcCompatCheckTasks' in sys.argv: print('test\\njarFileTest')
+'''); wrapper.chmod(0o755)
+            log=p/'args.jsonl'
+            env=dict(os.environ,PATH=str(bin)+':'+os.environ['PATH'],TC_EXPECTED_SHA='a'*40,CANDIDATE_JSON=str(manifest),ARG_LOG=str(log))
+            rel='rel/missing.txt' if missing else 'rel/filter.txt'
+            run=subprocess.run([str(ROOT/'run-tc-suite.sh'),'candidate',str(tc),str(p/'out'),rel],cwd=p,env=env,capture_output=True,text=True)
+            if missing:
+                self.assertEqual(run.returncode,2,run.stderr)
+                self.assertIn('Filter file not found',run.stderr)
+                self.assertFalse(log.exists())
+            else:
+                self.assertEqual(run.returncode,0,run.stderr)
+                calls=[json.loads(line) for line in log.read_text().splitlines()]
+                actual=next(args for args in calls if ':testcontainers:test' in args)
+                index=actual.index('--tests')
+                self.assertEqual(actual[index+1],'org.Foo')
+
+    def test_relative_filter_reaches_gradle(self): self.run_filter()
+    def test_missing_relative_filter(self): self.run_filter(missing=True)
 
 
 class WorkflowFailurePolicy(unittest.TestCase):

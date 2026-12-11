@@ -2,6 +2,7 @@
 set -euo pipefail
 mode=${1:?mode}; tc=$(realpath "${2:?TC directory}"); out=$(realpath -m "${3:?output directory}")
 filter=${4:-}
+if [[ -n $filter ]]; then filter=$(realpath -e -- "$filter") || { echo 'Filter file not found' >&2; exit 2; }; fi
 [[ $mode == candidate || $mode == baseline ]] || exit 2
 : "${TC_EXPECTED_SHA:?expected SHA required}" "${CANDIDATE_JSON:?candidate manifest required}"
 [[ $(git -C "$tc" rev-parse HEAD) == "$TC_EXPECTED_SHA" ]] || { echo 'TC SHA mismatch' >&2; exit 2; }

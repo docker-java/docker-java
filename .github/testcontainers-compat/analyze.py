@@ -33,9 +33,13 @@ def side(directory):
     status = load(p/'status.json', {'exit_code': None})
     tests = {}; errors = []; environmental_failures = set()
     totals = {s: 0 for s in ('passed', 'failed', 'skipped')}
-    for file in sorted((p/'test-results').glob('**/TEST-*.xml')):
+    task_results = {t: dict(xml_files=0, testcases=0, parse_errors=[]) for t in ('test', 'jarFileTest')}
+    files = [(task, f) for task in task_results for f in sorted((p/'test-results'/task).rglob('TEST-*.xml'))]
+    for task, file in files:
+        task_results[task]['xml_files'] += 1
         try:
             root = ET.parse(file).getroot()
+            task_results[task]['testcases'] += sum(1 for _ in root.iter('testcase'))
             output = '\n'.join(n.text or '' for n in root.iter() if n.tag in ('system-out', 'system-err'))
             for case in root.iter('testcase'):
                 key = case.get('classname', '') + '#' + case.get('name', '')
@@ -56,12 +60,15 @@ def side(directory):
                     tests[key] = case_data
                 if failure is not None and 'exec format error' in output and 'ContainerLaunchException' in str(failure.attrib):
                     environmental_failures.add(key)
-        except ET.ParseError as e:
+        except (ET.ParseError, OSError) as e:
             errors.append(str(e))
+            task_results[task]['parse_errors'].append(str(e))
     states = load(p/'task-states.json', {})
     provenance_ok = (p/'verification.log').exists() and (p/'verification.log').read_text().strip() == 'PROVENANCE OK: ' + p.name
     complete = provenance_ok and bool(tests) and not errors and status['exit_code'] in (0,1) and all(
-        states.get(t,{}).get('executed') and not states[t].get('skipped') for t in ('test','jarFileTest'))
+        r['xml_files'] > 0 and r['testcases'] > 0 and not r['parse_errors']
+        and states.get(t,{}).get('executed') is True and states.get(t,{}).get('skipped') is False
+        for t,r in task_results.items())
     log = '\n'.join(f.read_text(errors='replace')[-100000:] for f in p.glob('*.log'))
     log += '\n' + (p/'gradle.txt').read_text(errors='replace') if (p/'gradle.txt').exists() else ''
     infra = bool(status['exit_code'] in (3,124,137) or (p/'environment.txt').exists() or re.search(
@@ -69,7 +76,7 @@ def side(directory):
     signatures = sorted({normalize(line) for line in log.splitlines() if re.search(r'Approval required|PKIX path building failed|Could not (?:resolve|GET|download)|OutOfMemoryError|No matching Java installation', line)})[:8]
     if status['exit_code'] in (124,137):
         signatures.append('timeout-or-killed')
-    return dict(status=status, complete=complete, tests=tests, totals=totals, ambiguous_failures=sorted(k for k,t in tests.items() if t['state']=='failed' and len(t.get('instances',[]))>1), parse_errors=errors, infrastructure=infra, provenance_ok=provenance_ok, infrastructure_signatures=signatures, environmental_failures=sorted(environmental_failures))
+    return dict(status=status, complete=complete, tests=tests, totals=totals, ambiguous_failures=sorted(k for k,t in tests.items() if t['state']=='failed' and len(t.get('instances',[]))>1), parse_errors=errors, task_results=task_results, infrastructure=infra, provenance_ok=provenance_ok, infrastructure_signatures=signatures, environmental_failures=sorted(environmental_failures))
 
 
 def failed(s):
@@ -83,7 +90,9 @@ def reproduced_deltas(c, b, cc, bc):
     ambiguous = set().union(*(set(s.get('ambiguous_failures', [])) for s in sides))
     return sorted(k for k in (failed(c) - failed(b)) & failed(cc)
                   if k not in ambiguous and b['tests'].get(k, {}).get('state') == 'passed'
-                  and bc['tests'].get(k, {}).get('state') == 'passed')
+                  and bc['tests'].get(k, {}).get('state') == 'passed'
+                  and len(cc['tests'][k].get('instances', [cc['tests'][k]])) == 1
+                  and len(bc['tests'][k].get('instances', [bc['tests'][k]])) == 1)
 
 
 def classify(c, b, cc=None, bc=None):
@@ -104,9 +113,10 @@ def classify(c, b, cc=None, bc=None):
     if bf - cf:
         return 'inconclusive', 'Mixed signals: baseline also has failures absent from candidate.'
     if delta and all(b['tests'].get(k,{}).get('state')=='passed' for k in delta):
-        if cc and bc and cc['complete'] and bc['complete'] and delta <= failed(cc) and all(bc['tests'].get(k,{}).get('state')=='passed' for k in delta):
+        rd = reproduced_deltas(c,b,cc,bc)
+        if set(rd) == delta:
             return 'docker-java-regression', 'Candidate-only failures reproduced; baseline passed those tests twice.'
-        return 'inconclusive', 'Candidate-only failures need a completed confirming rerun on both sides.'
+        return 'inconclusive', 'Candidate-only failures not reproduced unambiguously'
     return 'inconclusive', 'No reproduced candidate-only failure (or mixed/incomplete signals).'
 
 
