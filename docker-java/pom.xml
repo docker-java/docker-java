@@ -125,16 +125,16 @@
 		<dependency>
 			<groupId>com.fasterxml.jackson.core</groupId>
 			<artifactId>jackson-databind</artifactId>
-			<!-- Force the version to 2.20.1 to ensure the compatibility with old projects -->
-			<version>2.20.1</version>
+			<!-- Force the version to 2.23.0 to ensure the compatibility with old projects -->
+			<version>2.23.0</version>
 			<scope>test</scope>
 		</dependency>
 
 		<dependency>
 			<groupId>com.fasterxml.jackson.core</groupId>
 			<artifactId>jackson-annotations</artifactId>
-			<!-- Force the version to 2.20 to ensure the compatibility with old projects -->
-			<version>2.20</version>
+			<!-- Force the version to 2.23 to ensure the compatibility with old projects -->
+			<version>2.23</version>
 			<scope>test</scope>
 		</dependency>
 
