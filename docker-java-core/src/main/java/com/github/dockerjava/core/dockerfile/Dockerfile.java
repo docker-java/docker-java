@@ -95,7 +95,17 @@ public class Dockerfile {
                 if (pattern.isEmpty()) {
                     continue; // skip empty lines
                 }
-                pattern = FilenameUtils.normalize(pattern);
+                // A leading slash refers to the build context root, so
+                // "/foo/bar" and "foo/bar" exclude the same file. Strip it
+                // (also after a "!" exception marker) before matching,
+                // otherwise the pattern never matches a relative path.
+                boolean negated = pattern.startsWith("!");
+                String patternBody = negated ? pattern.substring(1) : pattern;
+                patternBody = patternBody.replaceFirst("^/+", "");
+                if (patternBody.isEmpty()) {
+                    continue;
+                }
+                pattern = FilenameUtils.normalize(negated ? "!" + patternBody : patternBody);
                 try {
                     ignores.add(pattern);
                 } catch (GoLangFileMatchException e) {
