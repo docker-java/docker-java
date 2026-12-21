@@ -150,4 +150,12 @@ public class JSONTestHelper {
     public static ObjectMapper getMapper() {
         return MAPPER;
     }
+
+    /**
+     * Compares two JSON documents as trees, so the order of object fields does not matter (Jackson writes
+     * bean properties in reflection order, which the JVM does not specify). Array order still matters.
+     */
+    public static void assertJsonEquals(String expected, String actual) throws IOException {
+        assertEquals(MAPPER.readTree(expected), MAPPER.readTree(actual));
+    }
 }
