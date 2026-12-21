@@ -42,7 +42,9 @@ public class FiltersBuilderTest {
         map.put("alpha", "val");
         assertEquals(new FiltersBuilder().withLabels("alpha=val"), new FiltersBuilder().withLabels(map));
 
-        map = Maps.newHashMap();
+        // withLabels(Map) keeps the map's iteration order, and FiltersBuilder compares the label lists in order,
+        // so use a map with a defined order that matches the varargs
+        map = Maps.newLinkedHashMap();
         map.put("alpha", "val");
         map.put("beta", "val1");
         assertEquals(new FiltersBuilder().withLabels("alpha=val", "beta=val1"), new FiltersBuilder().withLabels(map));
