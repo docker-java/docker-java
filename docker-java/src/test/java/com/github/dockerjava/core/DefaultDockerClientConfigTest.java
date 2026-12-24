@@ -347,4 +347,39 @@ public class DefaultDockerClientConfigTest {
         assertThat(authConfig.getPassword(), equalTo("password"));
     }
 
+    @Test
+    public void effectiveAuthConfigUsesDockerHubCredentialsForDockerIoImages() throws URISyntaxException {
+        DefaultDockerClientConfig clientConfig = newConfigWithDockerHubCredentials();
+
+        for (String image : new String[] {
+            "org/app",
+            "docker.io/org/app",
+            "docker.io/org/app:1.0",
+            "docker.io/org/app:1.0@sha256:1ccc70acda680aa4ba47f53e7c40b2d4d6892de74817128e0662d32647dd7f4d",
+            "docker.io/app"
+        }) {
+            AuthConfig authConfig = clientConfig.effectiveAuthConfig(image);
+            assertThat(image, authConfig, notNullValue());
+            assertThat(image, authConfig.getUsername(), equalTo("foo1"));
+            assertThat(image, authConfig.getRegistryAddress(), equalTo(AuthConfig.DEFAULT_SERVER_ADDRESS));
+        }
+    }
+
+    @Test
+    public void effectiveAuthConfigDoesNotUseDockerHubCredentialsForOtherRegistries() throws URISyntaxException {
+        DefaultDockerClientConfig clientConfig = newConfigWithDockerHubCredentials();
+
+        assertThat(clientConfig.effectiveAuthConfig("quay.io/org/app").getUsername(), equalTo("foo"));
+        assertNull(clientConfig.effectiveAuthConfig("registry.example.com/org/app"));
+        assertNull(clientConfig.effectiveAuthConfig("mirror.docker.io/org/app"));
+    }
+
+    private static DefaultDockerClientConfig newConfigWithDockerHubCredentials() throws URISyntaxException {
+        File configDir = new File(Resources.getResource("testAuthConfigFile/validDockerConfig").toURI());
+        return new DefaultDockerClientConfig.Builder()
+            .withDockerHost("unix://foo")
+            .withDockerConfig(configDir.getAbsolutePath())
+            .build();
+    }
+
 }

@@ -170,6 +170,18 @@ public class DockerConfigFileTest {
         assertThat(runTest("validJsonAuthsNull"), is(expected));
     }
 
+    @Test
+    public void resolveAuthConfigPrefersOwnEntryOfDockerIo() {
+        AuthConfig dockerIo = new AuthConfig().withUsername("foo").withRegistryAddress("docker.io");
+        AuthConfig dockerHub = new AuthConfig().withUsername("foo1").withRegistryAddress(AuthConfig.DEFAULT_SERVER_ADDRESS);
+
+        DockerConfigFile configFile = new DockerConfigFile();
+        configFile.addAuthConfig(dockerIo);
+        configFile.addAuthConfig(dockerHub);
+
+        assertThat(configFile.resolveAuthConfig("docker.io"), is(dockerIo));
+    }
+
     private DockerConfigFile runTest(String testFileName) throws IOException {
         return DockerConfigFile.loadConfig(JSONTestHelper.getMapper(), new File(FILESROOT, testFileName).getAbsolutePath());
     }
