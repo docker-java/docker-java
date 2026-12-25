@@ -1,0 +1,27 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Docker Java JDK
+description: Install OpenJDK 21 for building and testing inside the sandbox.
+provides:
+  - java@21
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      install:
+        allow:
+          - deb.debian.org
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - description: Install OpenJDK 21
+          command: |
+            set -eu
+            sed -i 's|^URIs: http://deb.debian.org/|URIs: https://deb.debian.org/|' /etc/apt/sources.list.d/debian.sources
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openjdk-21-jdk-headless
+            java_home=$(dpkg-query -L openjdk-21-jdk-headless | sed -n 's|/bin/javac$||p')
+            test -x "$java_home/bin/java"
+            ln -sfn "$java_home" /opt/docker-java-jdk
+            update-ca-certificates --fresh
+            test -s "$java_home/lib/security/cacerts"

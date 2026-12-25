@@ -1,0 +1,12 @@
+schemaVersion: "1"
+args:
+  agent:
+    default: shell
+agent: ${{ env.args.agent }}
+workspace: .
+sandboxOptions:
+  skills: off
+kits:
+  - ./.sbx/jdk
+env:
+  JAVA_HOME: /opt/docker-java-jdk
