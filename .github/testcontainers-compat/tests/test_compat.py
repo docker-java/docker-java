@@ -37,6 +37,51 @@ def complete_results(root):
 
 
 class Analysis(unittest.TestCase):
+    def test_partial_task_failure_is_inconclusive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            p = Path(temp)
+            complete_results(p)
+            (p/'status.json').write_text('{"exit_code":1}')
+            states = json.loads((p/'task-states.json').read_text())
+            states['test'].update(failure='verification', testFailure=True)
+            file = p/'test-results/test/TEST-Fixture.xml'
+            file.write_text('<testsuite><testcase classname="Fixture" name="test"><failure/></testcase></testsuite>')
+            (p/'task-states.json').write_text(json.dumps(states))
+            baseline = a.side(p)
+            self.assertTrue(baseline['complete'])
+            states['jarFileTest'].update(failure='worker crashed', testFailure=False)
+            (p/'task-states.json').write_text(json.dumps(states))
+            self.assertEqual(a.classify(a.side(p), baseline)[0], 'inconclusive')
+
+    def test_confirmation_filters_follow_task(self):
+        with tempfile.TemporaryDirectory() as temp:
+            p = Path(temp)
+            complete_results(p)
+            baseline = a.side(p)
+            path = p/'filter'
+            a.emit_confirmation(baseline, baseline, path)
+            self.assertFalse(path.exists())
+            (p/'status.json').write_text('{"exit_code":1}')
+            for task, expected in [('jarFileTest', ''), ('test', 'Fixture.test\n')]:
+                file = p/'test-results'/task/'TEST-Fixture.xml'
+                file.write_text(file.read_text().replace('/></testsuite>', '><failure/></testcase></testsuite>'))
+                candidate = a.side(p)
+                a.emit_confirmation(candidate, baseline, path)
+                self.assertEqual(path.read_text(), expected)
+                self.assertEqual(a.classify(candidate, baseline, candidate, baseline)[0], 'docker-java-regression')
+
+    def test_no_junit_diagnostics(self):
+        with tempfile.TemporaryDirectory() as temp:
+            p = Path(temp)
+            def fingerprint(text):
+                (p/'gradle.log').write_text(text)
+                return a.fingerprint('inconclusive', 'main', a.side(p))
+            first = fingerprint('/tmp/a/Foo.java:42: error: cannot find symbol')
+            self.assertEqual(first, fingerprint('/tmp/b/Foo.java:88: error: cannot find symbol'))
+            self.assertNotEqual(first, fingerprint('error: incompatible types'))
+            self.assertNotEqual(fingerprint('PROVENANCE FAILED: missing jar'),
+                                fingerprint('PROVENANCE FAILED: unexpected version'))
+
     def test_categories(self):
         c,b=result(['Foo#one']),result()
         self.assertEqual(a.classify(c,b,c,b)[0], 'docker-java-regression')
@@ -313,6 +358,23 @@ class WorkflowFailurePolicy(unittest.TestCase):
         workflow=(ROOT.parent/'workflows/testcontainers-compatibility.yml').read_text()
         self.assertNotIn('DEVELOCITY',workflow)
         self.assertNotIn('GRADLE_ENTERPRISE',workflow)
+
+    def test_missing_shadow_still_records_verification(self):
+        import os
+        import subprocess
+        workflow = (ROOT.parent/'workflows/testcontainers-compatibility.yml').read_text()
+        block = workflow.split('Verify candidate provenance', 1)[1].split('run: |', 1)[1].split('      - name:', 1)[0]
+        with tempfile.TemporaryDirectory() as temp:
+            p = Path(temp)
+            dest = p/'suite/candidate'
+            dest.mkdir(parents=True)
+            (dest/'baseline-version.txt').write_text('3.7.1')
+            manifest = p/'candidate.json'
+            manifest.write_text('{}')
+            run = subprocess.run(['bash', '-c', block], cwd=ROOT.parents[1],
+                                 env=dict(os.environ, WORK=temp, CANDIDATE_JSON=str(manifest)))
+            self.assertNotEqual(run.returncode, 0)
+            self.assertIn('PROVENANCE FAILED:', (dest/'verification.log').read_text())
 
     def test_actual_shell_control_and_final_gate(self):
         import os

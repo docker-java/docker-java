@@ -75,7 +75,11 @@ gradle.buildFinished {
     if (p != null) {
         writeJson('task-states.json', ['test','jarFileTest'].collectEntries { name ->
             def state = p.tasks.getByName(name).state
-            [(name): [executed:state.executed, skipped:state.skipped, failure:state.failure?.toString()]]
+            def cause = state.failure?.cause
+            def testFailure = cause instanceof org.gradle.api.tasks.VerificationException &&
+                cause.message?.startsWith('There were failing tests')
+            [(name): [executed:state.executed, skipped:state.skipped, failure:state.failure?.toString(),
+                      testFailure:testFailure]]
         })
     }
 }

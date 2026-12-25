@@ -47,7 +47,7 @@ def side(directory):
                 if failure is None:
                     failure = case.find('error')
                 state = 'failed' if failure is not None else 'skipped' if case.find('skipped') is not None else 'passed'
-                case_data = dict(state=state, exception=failure.get('type','') if failure is not None else '', message=failure.get('message','') if failure is not None else '', trace=(failure.text or '') if failure is not None else '')
+                case_data = dict(task=task, state=state, exception=failure.get('type','') if failure is not None else '', message=failure.get('message','') if failure is not None else '', trace=(failure.text or '') if failure is not None else '')
                 totals[state] += 1
                 if key in tests:
                     previous = tests[key]
@@ -65,9 +65,12 @@ def side(directory):
             task_results[task]['parse_errors'].append(str(e))
     states = load(p/'task-states.json', {})
     provenance_ok = (p/'verification.log').exists() and (p/'verification.log').read_text().strip() == 'PROVENANCE OK: ' + p.name
-    complete = provenance_ok and bool(tests) and not errors and status['exit_code'] in (0,1) and all(
+    failed_tasks = {case['task'] for test in tests.values()
+                    for case in test.get('instances', [test]) if case['state'] == 'failed'}
+    complete = provenance_ok and bool(tests) and not errors and status['exit_code'] == int(bool(failed_tasks)) and all(
         r['xml_files'] > 0 and r['testcases'] > 0 and not r['parse_errors']
         and states.get(t,{}).get('executed') is True and states.get(t,{}).get('skipped') is False
+        and (not states[t].get('failure') or (t in failed_tasks and states[t].get('testFailure') is True))
         for t,r in task_results.items())
     log = '\n'.join(f.read_text(errors='replace')[-100000:] for f in p.glob('*.log'))
     log += '\n' + (p/'gradle.txt').read_text(errors='replace') if (p/'gradle.txt').exists() else ''
@@ -76,7 +79,9 @@ def side(directory):
     signatures = sorted({normalize(line) for line in log.splitlines() if re.search(r'Approval required|PKIX path building failed|Could not (?:resolve|GET|download)|OutOfMemoryError|No matching Java installation', line)})[:8]
     if status['exit_code'] in (124,137):
         signatures.append('timeout-or-killed')
-    return dict(status=status, complete=complete, tests=tests, totals=totals, ambiguous_failures=sorted(k for k,t in tests.items() if t['state']=='failed' and len(t.get('instances',[]))>1), parse_errors=errors, task_results=task_results, infrastructure=infra, provenance_ok=provenance_ok, infrastructure_signatures=signatures, environmental_failures=sorted(environmental_failures))
+    diagnostics = sorted({normalize(line) for line in log.splitlines()
+                          if re.search(r'error:|^\s*symbol:|^e: |PROVENANCE FAILED:|Compilation failed', line, re.I)})
+    return dict(failure_diagnostics=diagnostics[:20], status=status, complete=complete, tests=tests, totals=totals, ambiguous_failures=sorted(k for k,t in tests.items() if t['state']=='failed' and len(t.get('instances',[]))>1), parse_errors=errors, task_results=task_results, infrastructure=infra, provenance_ok=provenance_ok, infrastructure_signatures=signatures, environmental_failures=sorted(environmental_failures))
 
 
 def failed(s):
@@ -89,7 +94,8 @@ def reproduced_deltas(c, b, cc, bc):
         return []
     ambiguous = set().union(*(set(s.get('ambiguous_failures', [])) for s in sides))
     return sorted(k for k in (failed(c) - failed(b)) & failed(cc)
-                  if k not in ambiguous and b['tests'].get(k, {}).get('state') == 'passed'
+                  if len({s['tests'].get(k, {}).get('task') for s in sides}) == 1
+                  and k not in ambiguous and b['tests'].get(k, {}).get('state') == 'passed'
                   and bc['tests'].get(k, {}).get('state') == 'passed'
                   and len(cc['tests'][k].get('instances', [cc['tests'][k]])) == 1
                   and len(bc['tests'][k].get('instances', [bc['tests'][k]])) == 1)
@@ -131,8 +137,30 @@ def fingerprint(category, target, c):
             records.append('|'.join((key,t['exception'],normalize(t['message']),normalize(frame))))
     records.sort()
     if not records:
-        records = c.get('infrastructure_signatures', [])
+        records = c.get('infrastructure_signatures', []) + c.get('failure_diagnostics', [])
     return hashlib.sha256(('\n'.join([category,target]+records)).encode()).hexdigest()
+
+
+def emit_confirmation(c, b, path):
+    # The runner always runs jarFileTest in full. An empty file requests
+    # an unfiltered core run alongside a shaded-only confirmation.
+    path.unlink(missing_ok=True)
+    if not b or not c['complete'] or not b['complete']:
+        return
+    patterns = set()
+    shaded = False
+    for key in failed(c) - failed(b):
+        if b['tests'].get(key, {}).get('state') != 'passed':
+            continue
+        if c['tests'][key]['task'] == 'jarFileTest':
+            shaded = True
+            continue
+        cls, method = key.split('#', 1)
+        pattern = cls + '.' + re.split(r'[\[(]', method)[0]
+        if re.fullmatch(r'[A-Za-z_$][\w.$]*', pattern):
+            patterns.add(pattern)
+    if patterns or shaded:
+        path.write_text(''.join(s+'\n' for s in sorted(patterns)[:25]))
 
 
 def main():
@@ -146,11 +174,7 @@ def main():
     cc = side(Path(a.confirm_dir)/'candidate') if a.confirm_dir else None
     bc = side(Path(a.confirm_dir)/'baseline') if a.confirm_dir else None
     if a.emit_confirm_filter:
-        delta = failed(c) - failed(b)
-        # At most 25 method filters; dynamic display names that cannot map safely stay inconclusive.
-        classes = sorted({k.split('#')[0]+'.'+re.split(r'[\[(]', k.split('#',1)[1])[0] for k in delta})
-        classes = [s for s in classes if re.fullmatch(r'[A-Za-z_$][\w.$]*', s)][:25]
-        Path(a.emit_confirm_filter).write_text(''.join(s+'\n' for s in classes))
+        emit_confirmation(c, b, Path(a.emit_confirm_filter))
     category, reason = classify(c,b,cc,bc)
     refs = json.loads(Path(a.refs).read_text()); candidate=json.loads(Path(a.candidate_json).read_text())
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
