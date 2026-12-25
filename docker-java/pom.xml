@@ -17,6 +17,8 @@
 
 	<properties>
 		<automatic.module.name>com.github.dockerjava</automatic.module.name>
+		<surefire.rerunFailingTestsCount>3</surefire.rerunFailingTestsCount>
+		<failsafe.rerunFailingTestsCount>5</failsafe.rerunFailingTestsCount>
 	</properties>
 
 	<dependencies>
@@ -125,16 +127,16 @@
 		<dependency>
 			<groupId>com.fasterxml.jackson.core</groupId>
 			<artifactId>jackson-databind</artifactId>
-			<!-- Force the version to 2.20.1 to ensure the compatibility with old projects -->
-			<version>2.20.1</version>
+			<!-- Force the version to 2.23.1 to ensure the compatibility with old projects -->
+			<version>2.23.1</version>
 			<scope>test</scope>
 		</dependency>
 
 		<dependency>
 			<groupId>com.fasterxml.jackson.core</groupId>
 			<artifactId>jackson-annotations</artifactId>
-			<!-- Force the version to 2.20 to ensure the compatibility with old projects -->
-			<version>2.20</version>
+			<!-- Force the version to 2.23 to ensure the compatibility with old projects -->
+			<version>2.23</version>
 			<scope>test</scope>
 		</dependency>
 
@@ -154,7 +156,7 @@
 				<artifactId>maven-surefire-plugin</artifactId>
 				<configuration>
 					<trimStackTrace>false</trimStackTrace>
-					<rerunFailingTestsCount>3</rerunFailingTestsCount>
+					<rerunFailingTestsCount>${surefire.rerunFailingTestsCount}</rerunFailingTestsCount>
 					<excludedGroups>com.github.dockerjava.junit.category.Integration</excludedGroups>
 				</configuration>
 			</plugin>
@@ -173,7 +175,7 @@
 				</executions>
 				<configuration>
 					<trimStackTrace>false</trimStackTrace>
-					<rerunFailingTestsCount>5</rerunFailingTestsCount>
+					<rerunFailingTestsCount>${failsafe.rerunFailingTestsCount}</rerunFailingTestsCount>
 					<groups>com.github.dockerjava.junit.category.Integration</groups>
 				</configuration>
 			</plugin>
