@@ -8,6 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -22,12 +23,22 @@ jobs:
         with:
           java-version: ${{matrix.javaVersion}}
           distribution: temurin
-          cache: maven
       - name: Configure Docker
         id: setup_docker
         uses: docker/setup-docker-action@v4
         with:
           channel: stable
+      - name: Cache Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: ${{ runner.os }}-maven-
+      - name: Cache Maven wrapper
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/wrapper/dists
+          key: ${{ runner.os }}-maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
       - name: Build with Maven
         env:
           DOCKER_HOST: ${{steps.setup_docker.outputs.sock}}
@@ -35,6 +46,7 @@ jobs:
 
   tcp:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - name: Set up JDK
@@ -42,13 +54,23 @@ jobs:
         with:
           java-version: 8
           distribution: temurin
-          cache: maven
       - name: Configure Docker
         id: setup_docker
         uses: docker/setup-docker-action@v4
         with:
           channel: stable
           tcp-port: 2375
+      - name: Cache Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: ${{ runner.os }}-maven-
+      - name: Cache Maven wrapper
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/wrapper/dists
+          key: ${{ runner.os }}-maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
       - name: Build with Maven
         env:
           DOCKER_HOST: ${{steps.setup_docker.outputs.tcp}}
