@@ -38,6 +38,8 @@ Note: due to the implementation details, it cannot be true "0 dependencies" modu
 | Windows Npipe support | ✅ |
 | Stdin attachment support | ✅ |
 
+This transport uses OkHttp 4.12.1, which brings in the Kotlin standard library and Okio 3. If your application pins OkHttp 3.x, remove that override before upgrading Docker Java. Attaching stdin to a container calls methods that are missing in 3.x and can fail with `NoSuchMethodError`.
+
 The OkHttp transport was first implemented in [the Testcontainers library](http://github.com/testcontainers/testcontainers-java) as a replacement for Netty. The main motivation for it was to not have heavy-weight Netty-specific native dependencies and the lack of Npipe support in the Netty one.
 
 OkHttp's migration to Kotlin and the need to use internal APIs for doing stdin hijacking makes us question the future of this transport (still under the consideration).
