@@ -1,16 +1,77 @@
 version: 2
+
 updates:
-- package-ecosystem: maven
-  directory: "/"
-  schedule:
-    interval: weekly
-    day: monday
-  open-pull-requests-limit: 99
-  rebase-strategy: disabled
-  ignore:
-    - dependency-name: "org.glassfish.jersey.connectors:jersey-apache-connector"
-      update-types: [ "version-update:semver-major" ]
-    - dependency-name: "org.glassfish.jersey.core:jersey-client"
-      update-types: [ "version-update:semver-major" ]
-    - dependency-name: "org.glassfish.jersey.inject:jersey-hk2"
-      update-types: [ "version-update:semver-major" ]
+  - package-ecosystem: maven
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 15
+    cooldown:
+      default-days: 7
+    # Minor and patch updates are batched. Major updates match no group,
+    # so each one gets its own pull request.
+    # A dependency joins the first group it matches, so "runtime" must stay last.
+    groups:
+      build-plugins:
+        patterns:
+          - "org.apache.maven:apache-maven"
+          - "org.apache.maven.plugins:*"
+          - "org.apache.felix:*"
+          - "com.github.siom79.japicmp:*"
+          - "org.sonatype.central:*"
+        update-types: ["minor", "patch"]
+      test:
+        patterns:
+          - "junit:junit"
+          - "org.junit*"
+          - "com.tngtech.archunit:*"
+          - "org.assertj:*"
+          - "org.awaitility:*"
+          - "org.hamcrest:*"
+          - "org.mockito:*"
+          - "org.testcontainers:*"
+          - "ch.qos.logback:*"
+          - "org.slf4j:slf4j-jdk14"
+        update-types: ["minor", "patch"]
+      runtime:
+        patterns:
+          - "*"
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "org.glassfish.jersey.connectors:jersey-apache-connector"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.glassfish.jersey.core:jersey-client"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.glassfish.jersey.inject:jersey-hk2"
+        update-types: ["version-update:semver-major"]
+      # JUnit 6 needs Java 17 and Mockito 5 needs Java 11; we build on Java 8.
+      - dependency-name: "org.junit.jupiter:*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.mockito:*"
+        versions: ["[5.0.0,)"]
+      # Logback 1.3+ needs SLF4J 2, so the two move together, by hand.
+      - dependency-name: "ch.qos.logback:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "org.slf4j:*"
+        update-types: ["version-update:semver-major"]
+      # OkHttp 4+ is a migration, not a bump.
+      - dependency-name: "com.squareup.okhttp3:*"
+        update-types: ["version-update:semver-major"]
+      # Maven 4 plugin betas are offered because we are on 3.0.0-M1.
+      - dependency-name: "org.apache.maven.plugins:maven-install-plugin"
+        versions: ["[4.0.0-alpha-1,)"]
+      - dependency-name: "org.apache.maven.plugins:maven-deploy-plugin"
+        versions: ["[4.0.0-alpha-1,)"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"
