@@ -2,17 +2,18 @@ tag-template: $NEXT_PATCH_VERSION
 name-template: '$NEXT_PATCH_VERSION'
 categories:
   - title: '🚀 Features'
-    labels:
-      - 'type/feature'
+    when:
+      label: 'type/feature'
   - title: '📈 Enhancements'
-    labels:
-      - 'type/enhancement'
+    when:
+      label: 'type/enhancement'
   - title: '🐛 Bug Fixes'
-    labels:
-      - 'type/bug'
+    when:
+      label: 'type/bug'
   - title: '🧰 Maintenance'
-    label: 'type/housekeeping'
-change-template: '- $TITLE @$AUTHOR (#$NUMBER)'
+    when:
+      label: 'type/housekeeping'
+change-template: '- $CHANGE_TITLE @$CHANGE_AUTHOR ($CHANGE_REFERENCE)'
 template: |
   ## Changes
 
