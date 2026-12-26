@@ -57,15 +57,15 @@
 		<jdk.source>1.8</jdk.source>
 		<jdk.target>1.8</jdk.target>
 
-		<jersey.version>2.47</jersey.version>
-		<httpclient.version>4.5.12</httpclient.version><!-- 4.5.1-4.5.2 broken -->
+		<jersey.version>2.48</jersey.version>
+		<httpclient.version>4.5.14</httpclient.version><!-- 4.5.1-4.5.2 broken -->
 		<commons-compress.version>1.28.0</commons-compress.version>
-		<commons-io.version>2.21.0</commons-io.version>
-		<commons-lang3.version>3.19.0</commons-lang3.version>
-		<slf4j-api.version>1.7.30</slf4j-api.version>
+		<commons-io.version>2.22.0</commons-io.version>
+		<commons-lang3.version>3.22.0</commons-lang3.version>
+		<slf4j-api.version>1.7.36</slf4j-api.version>
 
 		<bouncycastle.version>1.87</bouncycastle.version>
-		<junixsocket.version>2.10.1</junixsocket.version>
+		<junixsocket.version>2.11.1</junixsocket.version>
 		<guava.version>33.8.0-jre</guava.version> <!-- todo remove from project -->
 
 		<!-- test dependencies -->
