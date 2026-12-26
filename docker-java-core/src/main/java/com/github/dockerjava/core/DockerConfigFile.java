@@ -86,6 +86,11 @@ public class DockerConfigFile {
             }
         }
 
+        // "docker login" stores the credentials for docker.io under the address of the index server
+        if ("docker.io".equals(hostname)) {
+            return auths.get(AuthConfig.DEFAULT_SERVER_ADDRESS);
+        }
+
         return null;
     }
 
