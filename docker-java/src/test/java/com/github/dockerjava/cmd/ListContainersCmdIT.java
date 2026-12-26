@@ -23,6 +23,7 @@ import static ch.lambdaj.Lambda.filter;
 import static com.github.dockerjava.api.model.HostConfig.newHostConfig;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
@@ -374,13 +375,17 @@ public class ListContainersCmdIT extends CmdIT {
 
         assertThat(status, is(42));
 
-        List<Container> filteredContainers = dockerRule.getClient().listContainersCmd()
-                .withLabelFilter(testLabel)
-                .withShowAll(true)
-                .withExitedFilter(42)
-                .exec();
+        // the daemon answers the wait call before it updates the state used for listing containers,
+        // so the exited container may not match the filter right away
+        List<Container> filteredContainers = await().until(
+            () -> dockerRule.getClient().listContainersCmd()
+                    .withLabelFilter(testLabel)
+                    .withShowAll(true)
+                    .withExitedFilter(42)
+                    .exec(),
+            hasSize(1)
+        );
 
-        assertThat(filteredContainers.size(), is(1));
         assertThat(filteredContainers.get(0).getId(), is(id));
     }
 
