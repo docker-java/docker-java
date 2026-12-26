@@ -19,6 +19,9 @@
 		<automatic.module.name>com.github.dockerjava</automatic.module.name>
 		<surefire.rerunFailingTestsCount>3</surefire.rerunFailingTestsCount>
 		<failsafe.rerunFailingTestsCount>5</failsafe.rerunFailingTestsCount>
+		<!-- Failsafe 3.x ignores -DskipTests on its own; keep it skipping the integration tests too -->
+		<skipTests>false</skipTests>
+		<skipITs>${skipTests}</skipITs>
 	</properties>
 
 	<dependencies>
