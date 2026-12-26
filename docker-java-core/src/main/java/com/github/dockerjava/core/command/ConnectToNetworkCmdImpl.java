@@ -6,6 +6,8 @@ import com.github.dockerjava.api.command.ConnectToNetworkCmd;
 import com.github.dockerjava.api.command.DockerCmdSyncExec;
 import com.github.dockerjava.api.model.ContainerNetwork;
 
+import java.util.Objects;
+
 public class ConnectToNetworkCmdImpl extends AbstrDockerCmd<ConnectToNetworkCmd, Void> implements ConnectToNetworkCmd {
 
     @JsonIgnore
@@ -38,13 +40,13 @@ public class ConnectToNetworkCmdImpl extends AbstrDockerCmd<ConnectToNetworkCmd,
 
     @Override
     public ConnectToNetworkCmd withNetworkId(String networkId) {
-        this.networkId = networkId;
+        this.networkId = Objects.requireNonNull(networkId, "networkId was not specified");
         return this;
     }
 
     @Override
     public ConnectToNetworkCmd withContainerId(String containerId) {
-        this.containerId = containerId;
+        this.containerId = Objects.requireNonNull(containerId, "containerId was not specified");
         return this;
     }
 
