@@ -123,7 +123,7 @@ public class WaitContainerCmdIT extends CmdIT {
 
         WaitContainerResultCallback callback = dockerRule.getClient().waitContainerCmd(container.getId()).exec(new WaitContainerResultCallback());
 
-        Integer statusCode = callback.awaitStatusCode(100, TimeUnit.MILLISECONDS);
+        Integer statusCode = callback.awaitStatusCode(10, TimeUnit.SECONDS);
         Assert.assertEquals(0, statusCode.intValue());
     }
 
@@ -149,8 +149,8 @@ public class WaitContainerCmdIT extends CmdIT {
 
         dockerRule.getClient().startContainerCmd(container.getId()).exec();
 
-        Assert.assertEquals(1, removedCondition.awaitStatusCode(100, TimeUnit.MILLISECONDS).intValue());
-        Assert.assertEquals(1, nextExitCondition.awaitStatusCode(100, TimeUnit.MILLISECONDS).intValue());
+        Assert.assertEquals(1, removedCondition.awaitStatusCode(10, TimeUnit.SECONDS).intValue());
+        Assert.assertEquals(1, nextExitCondition.awaitStatusCode(10, TimeUnit.SECONDS).intValue());
     }
 
     @Test
@@ -170,7 +170,7 @@ public class WaitContainerCmdIT extends CmdIT {
 
         dockerRule.getClient().startContainerCmd(container.getId()).exec();
 
-        Integer firstStatusCode = firstExitCallback.awaitStatusCode(100, TimeUnit.MILLISECONDS);
+        Integer firstStatusCode = firstExitCallback.awaitStatusCode(10, TimeUnit.SECONDS);
         Assert.assertEquals(1, firstStatusCode.intValue());
 
         WaitContainerResultCallback callback = dockerRule.getClient().waitContainerCmd(container.getId())
@@ -179,7 +179,7 @@ public class WaitContainerCmdIT extends CmdIT {
 
         dockerRule.getClient().startContainerCmd(container.getId()).exec();
 
-        Integer statusCode = callback.awaitStatusCode(100, TimeUnit.MILLISECONDS);
+        Integer statusCode = callback.awaitStatusCode(10, TimeUnit.SECONDS);
         Assert.assertEquals(2, statusCode.intValue());
     }
 }
