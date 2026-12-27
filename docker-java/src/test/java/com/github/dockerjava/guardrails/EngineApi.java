@@ -221,7 +221,7 @@ final class EngineApi {
                     return Kind.NUMBER;
                 case "integer":
                     Object format = first("format");
-                    return format != null && String.valueOf(format).matches("u?int(8|16|32)")
+                    return format != null && String.valueOf(format).matches("u?int(8|16)|int32")
                         ? Kind.INTEGER_32
                         : Kind.INTEGER;
                 default:

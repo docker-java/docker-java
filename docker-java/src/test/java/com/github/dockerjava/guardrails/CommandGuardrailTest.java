@@ -122,11 +122,14 @@ public class CommandGuardrailTest {
             check(command, send(command, null), problems);
             for (Method option : Samples.setters(command.type())) {
                 for (Object value : Samples.candidates(option.getGenericParameterTypes()[0])) {
+                    Recorded request;
                     try {
-                        check(command, send(command, option, new Object[] {value}), problems);
+                        request = send(command, option, new Object[] {value});
                     } catch (RuntimeException e) {
                         // Reported by everyOptionChangesTheRequestInItsOwnWay.
+                        continue;
                     }
+                    check(command, request, problems);
                 }
             }
         }

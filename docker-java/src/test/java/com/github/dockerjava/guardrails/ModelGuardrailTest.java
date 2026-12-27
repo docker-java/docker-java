@@ -462,10 +462,10 @@ public class ModelGuardrailTest {
     public void toStringDoesNotRevealSecrets() throws Exception {
         Set<String> problems = new TreeSet<>();
         for (Class<?> type : modelClasses()) {
-            Object model = newModel(type);
             for (Field field : type.getDeclaredFields()) {
                 if (field.getType() == String.class && field.getName().matches("(?i).*(password|secret|token|^auth$).*")
                     && !Modifier.isStatic(field.getModifiers())) {
+                    Object model = newModel(type);
                     field.setAccessible(true);
                     field.set(model, Commands.PASSWORD);
                     if (model.toString().contains(Commands.PASSWORD)) {
