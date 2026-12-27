@@ -13,9 +13,6 @@ import org.mockito.Mockito;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
 import static com.github.dockerjava.netty.handler.HttpResponseStreamHandler.HttpResponseInputStream;
 import static org.junit.Assert.assertEquals;
@@ -97,7 +94,7 @@ public class HttpResponseStreamHandlerTest {
         new HttpResponseInputStream().read(new byte[1], 2, 0);
     }
 
-    @Test
+    @Test(timeout = 30_000)
     public void testCloseResponseStreamOnWrite() throws Exception {
         final HttpResponseInputStream inputStream = new HttpResponseInputStream();
 
@@ -106,8 +103,7 @@ public class HttpResponseStreamHandlerTest {
 
         final CountDownLatch firstWrite = new CountDownLatch(1);
 
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        Future<?> submit = executor.submit(() -> {
+        Thread writer = new Thread(() -> {
             try {
                 inputStream.write(buffer);
                 firstWrite.countDown();
@@ -116,15 +112,20 @@ public class HttpResponseStreamHandlerTest {
                 e.printStackTrace();
             }
         });
+        writer.setDaemon(true);
+        writer.start();
 
         firstWrite.await();
         assertTrue(inputStream.read() != -1);
 
-        // second write should have started
-        Thread.sleep(500L);
+        // the second write has to wait until the first buffer is read completely
+        while (writer.getState() != Thread.State.WAITING) {
+            assertTrue(writer.isAlive());
+            Thread.sleep(10L);
+        }
         inputStream.close();
 
-        submit.get();
+        writer.join();
         assertEquals(0, buffer.refCnt());
         assertEquals(0, blocked.refCnt());
     }
