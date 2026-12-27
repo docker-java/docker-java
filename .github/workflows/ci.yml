@@ -75,3 +75,32 @@ jobs:
         env:
           DOCKER_HOST: ${{steps.setup_docker.outputs.tcp}}
         run: ./mvnw --no-transfer-progress verify
+
+  # Many users have older versions of our dependencies than we do. Dependabot does not touch the versions below.
+  oldest-dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: 8
+          distribution: temurin
+      - name: Cache Maven repository
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: ${{ runner.os }}-maven-
+      - name: Cache Maven wrapper
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/wrapper/dists
+          key: ${{ runner.os }}-maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+      # The excluded test finds numbers that are too large for their field, which Jackson only reports since 2.9.
+      - name: Build and test with old versions
+        run: >
+          ./mvnw --no-transfer-progress -pl docker-java -am test
+          -Dtest='*GuardrailTest,!ModelGuardrailTest#everyResponseCanHold*' -Dsurefire.failIfNoSpecifiedTests=false
+          -Djackson.version=2.8.8 -Djackson-annotations.version=2.8.8 -Dhttpclient5.version=5.4

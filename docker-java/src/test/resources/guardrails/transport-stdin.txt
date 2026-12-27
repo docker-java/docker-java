@@ -1,0 +1,3 @@
+jersey over tcp
+jersey over tls
+jersey over unix

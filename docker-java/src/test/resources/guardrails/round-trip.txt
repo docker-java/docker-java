@@ -1,0 +1,15 @@
+Bind cannot be written and read
+Frame cannot be written and read
+Identifier cannot be written and read
+InspectContainerResponse.ContainerState cannot be written and read
+InspectContainerResponse.Node cannot be written and read
+InspectExecResponse.Container cannot be written and read
+InspectExecResponse.ProcessConfig cannot be written and read
+Link cannot be written and read
+LocalNodeState changes when it is written and read
+NamedResourceSpec cannot be written and read
+PortBinding cannot be written and read
+Ports.Binding cannot be written and read
+Repository cannot be written and read
+Ulimit cannot be written and read
+VolumeBind cannot be written and read

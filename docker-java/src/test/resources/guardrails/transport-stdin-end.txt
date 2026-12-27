@@ -1,0 +1,10 @@
+httpclient5 over tcp
+httpclient5 over tls
+httpclient5 over unix
+jersey over tcp
+jersey over tls
+jersey over unix
+okhttp over tcp
+okhttp over tls
+okhttp over unix
+netty over tls

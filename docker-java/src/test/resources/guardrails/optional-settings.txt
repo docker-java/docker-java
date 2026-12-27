@@ -1,0 +1,3 @@
+withApiVersion(RemoteApiVersion)
+withDockerHost(String)
+withProperties(Properties)

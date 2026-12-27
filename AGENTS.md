@@ -41,6 +41,8 @@ For a focused integration check, select the test with `-Dit.test` and run `verif
 
 Some transport tests access Docker during Maven's `test` phase, even with `-DskipITs`. Record the JDK, Engine, API version, transport, and socket type when reporting an integration failure. Compare failures outside the changed path with the same test on `main`.
 
+The tests in `com.github.dockerjava.guardrails` check every command, model and transport. When one fails, fix the code instead of adding a line to its list of known problems. See [Guardrails](CONTRIBUTING.md#guardrails).
+
 ## Where changes belong
 
 | Module | Responsibility |

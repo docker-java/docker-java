@@ -130,16 +130,22 @@
 		<dependency>
 			<groupId>com.fasterxml.jackson.core</groupId>
 			<artifactId>jackson-databind</artifactId>
-			<!-- Force the version to 2.23.1 to ensure the compatibility with old projects -->
-			<version>2.23.1</version>
+			<version>${jackson.version}</version>
 			<scope>test</scope>
 		</dependency>
 
 		<dependency>
 			<groupId>com.fasterxml.jackson.core</groupId>
 			<artifactId>jackson-annotations</artifactId>
-			<!-- Force the version to 2.23 to ensure the compatibility with old projects -->
-			<version>2.23</version>
+			<version>${jackson-annotations.version}</version>
+			<scope>test</scope>
+		</dependency>
+
+		<!-- Reads Docker's Engine API specification in the guardrail tests -->
+		<dependency>
+			<groupId>org.yaml</groupId>
+			<artifactId>snakeyaml</artifactId>
+			<version>2.5</version>
 			<scope>test</scope>
 		</dependency>
 

@@ -1,0 +1,55 @@
+AuthCmd body.auth is not in the Engine API
+AuthCmd body.email is not in the Engine API
+AuthCmd body.identitytoken is not in the Engine API
+AuthCmd body.registrytoken is not in the Engine API
+AuthCmd body.stackOrchestrator is not in the Engine API
+BuildImageCmd: POST /build wants a single value for extrahosts
+BuildImageCmd: POST /build wants a single value for t
+CommitCmd body.DisableNetwork is not in the Engine API
+CommitCmd body.Memory is not in the Engine API
+CommitCmd body.MemorySwap is not in the Engine API
+CommitCmd body.PortSpecs is not in the Engine API
+CommitCmd body.author is not in the Engine API
+CommitCmd body.containerId is not in the Engine API
+CommitCmd body.message is not in the Engine API
+CommitCmd body.repository is not in the Engine API
+CommitCmd body.tag is not in the Engine API
+CommitCmd: POST /commit has no query parameter m
+ConnectToNetworkCmd body.containerConfig is not in the Engine API
+CopyFileFromContainerCmd: there is no POST /v1.44/containers/initial-value/copy
+CopyFileFromContainerCmd: there is no POST /v1.44/containers/sample-value/copy
+CreateContainerCmd body.HostConfig.DiskQuota is not in the Engine API
+CreateContainerCmd body.HostConfig.KernelMemory is not in the Engine API
+CreateContainerCmd body.HostConfig.LxcConf is not in the Engine API
+CreateContainerCmd body.MacAddress is not in the Engine API
+CreateContainerCmd body.PortSpecs is not in the Engine API
+CreateImageCmd: POST /images/create has no request body
+CreateNetworkCmd body.CheckDuplicate is not in the Engine API
+CreateNetworkCmd body.IPAM.Config[].NetworkID is not in the Engine API
+CreateNetworkCmd body.enableIPv6 is not in the Engine API
+CreateServiceCmd body.Mode.mode is not in the Engine API
+CreateServiceCmd body.TaskTemplate.ContainerSpec.Duration is not in the Engine API
+CreateServiceCmd body.TaskTemplate.ContainerSpec.Groups is a JSON STRING, the Engine API wants ARRAY
+ExecCreateCmd body.containerId is not in the Engine API
+InitializeSwarmCmd body.swarmSpec is not in the Engine API
+ListContainersCmd: GET /containers/json has no query parameter before
+ListContainersCmd: GET /containers/json has no query parameter since
+ListImagesCmd: GET /images/json has no query parameter filter
+PullImageCmd: POST /images/create has no query parameter registry
+ResizeContainerCmd: POST /containers/{id}/resize has no request body
+TagImageCmd: POST /images/{name}/tag has no query parameter force
+UpdateContainerCmd body.KernelMemory is not in the Engine API
+UpdateServiceCmd body.Mode.mode is not in the Engine API
+UpdateServiceCmd body.TaskTemplate.ContainerSpec.Duration is not in the Engine API
+UpdateServiceCmd body.TaskTemplate.ContainerSpec.Groups is a JSON STRING, the Engine API wants ARRAY
+UpdateSwarmCmd: POST /swarm/update has no query parameter rotateWorkertoken
+X-Registry-Auth.auth is not in the Engine API
+X-Registry-Auth.email is not in the Engine API
+X-Registry-Auth.identitytoken is not in the Engine API
+X-Registry-Auth.registrytoken is not in the Engine API
+X-Registry-Auth.stackOrchestrator is not in the Engine API
+X-Registry-Config.auth is not in the Engine API
+X-Registry-Config.email is not in the Engine API
+X-Registry-Config.identitytoken is not in the Engine API
+X-Registry-Config.registrytoken is not in the Engine API
+X-Registry-Config.stackOrchestrator is not in the Engine API

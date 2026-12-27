@@ -1,0 +1,552 @@
+package com.github.dockerjava.guardrails;
+
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonValue;
+import com.fasterxml.jackson.databind.BeanDescription;
+import com.fasterxml.jackson.databind.JavaType;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.introspect.BeanPropertyDefinition;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.github.dockerjava.api.async.ResultCallback;
+import com.github.dockerjava.api.command.DockerCmd;
+import com.github.dockerjava.api.command.InspectContainerResponse;
+import com.github.dockerjava.api.model.Bind;
+import com.github.dockerjava.api.model.DockerObject;
+import com.github.dockerjava.api.model.DockerObjectAccessor;
+import com.github.dockerjava.api.model.ExposedPort;
+import com.github.dockerjava.api.model.Link;
+import com.github.dockerjava.api.model.Ports;
+import com.github.dockerjava.api.model.RestartPolicy;
+import com.github.dockerjava.api.model.VolumesFrom;
+import com.github.dockerjava.core.DockerClientConfig;
+import com.github.dockerjava.guardrails.EngineApi.Kind;
+import com.github.dockerjava.guardrails.EngineApi.Schema;
+import com.google.common.reflect.ClassPath;
+import org.junit.Test;
+
+import java.io.IOException;
+import java.io.Serializable;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+/**
+ * Checks all model classes, without having to know them one by one.
+ */
+public class ModelGuardrailTest {
+
+    private static final ObjectMapper MAPPER = DockerClientConfig.getDefaultObjectMapper();
+
+    private static final String UNKNOWN = "not-known-yet";
+
+    /** Also fits where we turn the text into a date. */
+    private static final String DATE = "2024-01-02T03:04:05Z";
+
+    private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
+
+    /**
+     * Catches misspelled JSON names, integers that are too small, enum constants that are missing and values of the wrong
+     * shape, in everything that a daemon can send.
+     */
+    @Test
+    public void everyResponseCanHoldWhatTheEngineApiDescribes() {
+        Set<String> problems = new TreeSet<>();
+        Set<String> missing = new TreeSet<>();
+        Set<Object> visited = new HashSet<>();
+        for (Commands command : Commands.all()) {
+            RecordingDockerHttpClient httpClient = new RecordingDockerHttpClient(200, "{}");
+            RecordingDockerHttpClient.Recorded request = Commands.send(command.create(httpClient), httpClient);
+            EngineApi.Operation operation = EngineApi.get()
+                .findOperation(request.method, request.path.substring(Commands.API_VERSION.length() + 2));
+            if (operation == null || operation.responseBody() == null) {
+                continue;
+            }
+            JavaType type = MAPPER.constructType(command.responseType());
+            if (type.getRawClass().getName().startsWith("com.github.dockerjava.api") || type.isCollectionLikeType()) {
+                compare(type, json -> MAPPER.convertValue(json, type), operation.responseBody(), problems, missing, visited);
+            }
+        }
+        Baseline.assertMatches("engine-api-responses", problems);
+        Baseline.assertMatches("engine-api-missing-properties", missing);
+    }
+
+    /**
+     * Like {@code getPrimaryType}, which old versions of Jackson don't have.
+     */
+    private static JavaType typeOf(BeanPropertyDefinition property) {
+        if (property.hasConstructorParameter()) {
+            return property.getConstructorParameter().getType();
+        }
+        if (property.hasSetter()) {
+            return property.getSetter().getParameterType(0);
+        }
+        return property.getAccessor() == null ? null : property.getAccessor().getType();
+    }
+
+    private static void compare(
+        JavaType type, Function<JsonNode, Object> reader, Schema schema, Set<String> problems, Set<String> missing, Set<Object> visited
+    ) {
+        if (type.isContainerType()) {
+            Schema content = schema.kind() == Kind.ARRAY ? schema.items() : schema.mapValues();
+            if (content != null) {
+                compare(type.getContentType(), json -> MAPPER.convertValue(json, type.getContentType()), content, problems, missing, visited);
+            }
+            return;
+        }
+        if (schema.properties().isEmpty() || !isBean(type.getRawClass()) && !isInner(type.getRawClass())
+            || !visited.add(Arrays.asList(type.getRawClass(), schema.identity()))) {
+            return;
+        }
+
+        String owner = name(type.getRawClass());
+        Map<String, Schema> expected = schema.properties();
+        ObjectNode mandatory = mandatoryProperties(reader, expected);
+        for (BeanPropertyDefinition property : properties(type)) {
+            Schema propertySchema = expected.remove(property.getName());
+            String where = owner + "." + property.getName();
+            if (propertySchema == null) {
+                problems.add(where + " is not in the Engine API");
+                continue;
+            }
+            for (JsonNode example : examples(propertySchema, 0)) {
+                if (example.toString().contains(UNKNOWN) && !isEnum(typeOf(property))
+                    || example.toString().contains(DATE) && isParsed(typeOf(property))) {
+                    continue;
+                }
+                ObjectNode json = mandatory.deepCopy();
+                json.set(property.getName(), example);
+                try {
+                    // What came from the daemon is often sent back, and logged as JSON.
+                    MAPPER.writeValueAsString(reader.apply(json));
+                } catch (IOException | RuntimeException e) {
+                    problems.add(where + " cannot hold " + describe(example, propertySchema));
+                }
+            }
+            JavaType propertyType = typeOf(property);
+            if (propertyType != null) {
+                // Inner classes can only be read as a part of the class around them.
+                Function<JsonNode, Object> propertyReader = isInner(propertyType.getRawClass())
+                    ? json -> reader.apply(JSON.objectNode().set(property.getName(), json))
+                    : json -> MAPPER.convertValue(json, propertyType);
+                compare(propertyType, propertyReader, propertySchema, problems, missing, visited);
+            }
+        }
+        expected.keySet().forEach(name -> missing.add(owner + "." + name));
+    }
+
+    /**
+     * @return nothing, unless the class cannot be read without some of its properties
+     */
+    private static ObjectNode mandatoryProperties(Function<JsonNode, Object> reader, Map<String, Schema> properties) {
+        ObjectNode json = JSON.objectNode();
+        try {
+            reader.apply(json);
+        } catch (RuntimeException e) {
+            properties.forEach((name, schema) -> json.set(name, examples(schema, 0).get(1)));
+        }
+        return json;
+    }
+
+    private static boolean isParsed(JavaType type) {
+        return type != null && (type.isContainerType() ? isParsed(type.getContentType())
+            : type.getRawClass().getName().startsWith("com.github.dockerjava"));
+    }
+
+    private static boolean isEnum(JavaType type) {
+        return type != null && (type.isEnumType() || type.isContainerType() && isEnum(type.getContentType()));
+    }
+
+    private static List<BeanPropertyDefinition> properties(JavaType type) {
+        BeanDescription description = MAPPER.getDeserializationConfig().introspect(type);
+        return description.findProperties().stream()
+            .filter(property -> property.couldDeserialize() && !"rawValues".equals(property.getName()))
+            .collect(Collectors.toList());
+    }
+
+    private static List<JsonNode> examples(Schema schema, int depth) {
+        List<JsonNode> examples = new ArrayList<>();
+        examples.add(JSON.nullNode());
+        switch (schema.kind()) {
+            case INTEGER:
+                examples.add(JSON.numberNode(Integer.MAX_VALUE + 1L));
+                break;
+            case INTEGER_32:
+                examples.add(JSON.numberNode(1));
+                break;
+            case NUMBER:
+                examples.add(JSON.numberNode(1.5));
+                break;
+            case BOOLEAN:
+                examples.add(JSON.booleanNode(true));
+                break;
+            case STRING:
+                schema.enumValues().forEach(value -> examples.add(JSON.textNode(value)));
+                examples.add(JSON.textNode(UNKNOWN));
+                if (schema.enumValues().isEmpty()) {
+                    examples.add(JSON.textNode(DATE));
+                }
+                break;
+            case ARRAY:
+                examples.add(JSON.arrayNode());
+                if (depth < 3) {
+                    examples(schema.items(), depth + 1).stream().filter(it -> !it.isNull()).forEach(item -> {
+                        ArrayNode array = JSON.arrayNode();
+                        examples.add(array.add(item));
+                    });
+                }
+                break;
+            case OBJECT:
+                examples.add(JSON.objectNode());
+                if (schema.mapValues() != null && depth < 3) {
+                    // Most keys are free-form, only port bindings need this format.
+                    examples(schema.mapValues(), depth + 1).forEach(value ->
+                        examples.add(JSON.objectNode().set("80/tcp", value)));
+                }
+                break;
+            default:
+        }
+        return examples;
+    }
+
+    private static String describe(JsonNode example, Schema schema) {
+        if (example.toString().contains(UNKNOWN)) {
+            return "values that Docker may add later";
+        }
+        return schema.kind() == Kind.INTEGER && !example.isNull() ? "a 64-bit integer" : example.toString();
+    }
+
+    /**
+     * Every field may be absent: older daemons don't know it, newer ones dropped it, Podman never had it.
+     */
+    @Test
+    public void absentFieldsDoNotBreakModels() {
+        Set<String> problems = new TreeSet<>();
+        for (Class<?> type : modelClasses()) {
+            List<String> documents = new ArrayList<>();
+            documents.add("{}");
+            properties(MAPPER.constructType(type)).forEach(property -> documents.add("{\"" + property.getName() + "\":null}"));
+            for (String document : documents) {
+                Object model;
+                try {
+                    model = MAPPER.readValue(document, type);
+                } catch (IOException | RuntimeException e) {
+                    problems.add(name(type) + " cannot be read from " + document);
+                    continue;
+                }
+                for (Method method : type.getMethods()) {
+                    if (isQuery(method)) {
+                        try {
+                            Commands.invoke(method, model);
+                        } catch (NullPointerException e) {
+                            problems.add(name(type) + "#" + method.getName() + "() fails when fields are absent");
+                        }
+                    }
+                }
+            }
+        }
+        Baseline.assertMatches("absent-fields", problems);
+    }
+
+    /**
+     * Callbacks run on a background thread, where a NullPointerException hides the error that the daemon reported.
+     */
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public void absentFieldsDoNotBreakCallbacks() throws Exception {
+        Set<String> problems = new TreeSet<>();
+        for (Class<?> type : apiClasses()) {
+            if (!ResultCallback.class.isAssignableFrom(type) || !isInstantiable(type)) {
+                continue;
+            }
+            Class<?> item = Arrays.stream(type.getMethods())
+                .filter(it -> it.getName().equals("onNext") && !it.isBridge() && !it.isSynthetic())
+                .map(it -> it.getParameterTypes()[0]).findFirst().orElse(null);
+            if (item == null || !DockerObject.class.isAssignableFrom(item) || !isBean(item)) {
+                continue;
+            }
+            for (String document : Arrays.asList("{}", "{\"error\":\"daemon says no\"}")) {
+                ResultCallback callback = (ResultCallback) type.getDeclaredConstructor().newInstance();
+                try {
+                    callback.onNext(MAPPER.readValue(document, item));
+                } catch (RuntimeException e) {
+                    problems.add(name(type) + "#onNext fails with " + e.getClass().getSimpleName() + " for " + document);
+                }
+            }
+        }
+        Baseline.assertMatches("absent-fields-callbacks", problems);
+    }
+
+    /**
+     * Catches getters that return a different field.
+     */
+    @Test
+    public void gettersReturnTheirOwnField() throws Exception {
+        Set<String> problems = new TreeSet<>();
+        for (Class<?> type : modelClasses()) {
+            Object model = newModel(type);
+            for (Field field : type.getDeclaredFields()) {
+                Method getter = getter(type, field);
+                if (getter == null || Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers())) {
+                    continue;
+                }
+                field.setAccessible(true);
+                Object before = field.get(model);
+                for (Object value : Samples.candidates(field.getGenericType())) {
+                    field.set(model, value);
+                    if (!value.equals(Commands.invoke(getter, model))) {
+                        problems.add(name(type) + "#" + getter.getName() + "() does not return " + field.getName());
+                    }
+                }
+                field.set(model, before);
+            }
+        }
+        Baseline.assertMatches("getters", problems);
+    }
+
+    /**
+     * Catches setters that store the value in the wrong place or break the call chain.
+     */
+    @Test
+    public void settersStoreTheirOwnField() throws Exception {
+        Set<String> problems = new TreeSet<>();
+        for (Class<?> type : modelClasses()) {
+            for (Method setter : Samples.setters(type)) {
+                Method getter = getter(type, setter.getName().substring("with".length()), setter.getParameterTypes()[0]);
+                if (getter == null) {
+                    continue;
+                }
+                Object model = newModel(type);
+                Object value = Samples.of(setter.getGenericParameterTypes()[0]);
+                Object result = Commands.invoke(setter, model, value);
+                if (result != model) {
+                    problems.add(name(type) + "#" + setter.getName() + " does not return the object itself");
+                }
+                Object stored = Commands.invoke(getter, model);
+                if (!Arrays.deepEquals(new Object[] {value}, new Object[] {stored})) {
+                    problems.add(name(type) + "#" + setter.getName() + " does not change " + getter.getName() + "()");
+                }
+            }
+        }
+        Baseline.assertMatches("setters", problems);
+    }
+
+    /**
+     * Catches readers and writers that contradict each other, or that are missing.
+     */
+    @Test
+    public void modelsSurviveARoundTrip() {
+        Set<String> problems = new TreeSet<>();
+        for (Class<?> type : apiClasses()) {
+            if (!DockerObject.class.isAssignableFrom(type) && !Serializable.class.isAssignableFrom(type) || type.isInterface()
+                || Throwable.class.isAssignableFrom(type) || Modifier.isAbstract(type.getModifiers())) {
+                continue;
+            }
+            for (Object model : Samples.candidates(type)) {
+                try {
+                    JsonNode written = MAPPER.readTree(MAPPER.writeValueAsString(model));
+                    JsonNode again = MAPPER.readTree(MAPPER.writeValueAsString(MAPPER.readValue(written.toString(), type)));
+                    if (!written.equals(again)) {
+                        problems.add(name(type) + " changes when it is written and read");
+                    }
+                } catch (IOException | RuntimeException e) {
+                    problems.add(name(type) + " cannot be written and read");
+                }
+            }
+        }
+        Baseline.assertMatches("round-trip", problems);
+    }
+
+    /**
+     * Docker knows short forms for these, on the command line and in its answers.
+     */
+    @Test
+    public void shortFormsAreUnderstood() {
+        Set<String> problems = new TreeSet<>();
+        for (String options : Arrays.asList("rw", "ro", "rw,Z", "ro,z", "ro,nocopy", "rw,shared", "ro,rslave", "ro,z,nocopy,private")) {
+            checkShortForm("/a:/b:" + options, Bind::parse, problems);
+        }
+        for (String mode : Arrays.asList("rw", "ro")) {
+            checkShortForm("container:" + mode, VolumesFrom::parse, problems);
+        }
+        for (String policy : Arrays.asList("no", "always", "unless-stopped", "on-failure", "on-failure:3")) {
+            checkShortForm(policy, RestartPolicy::parse, problems);
+        }
+        for (String protocol : Arrays.asList("tcp", "udp", "sctp")) {
+            checkShortForm("80/" + protocol, ExposedPort::parse, problems);
+        }
+        for (String binding : Arrays.asList("80", "127.0.0.1", "127.0.0.1:80", "8000-8010", "127.0.0.1:8000-8010")) {
+            checkShortForm(binding, Ports.Binding::parse, problems);
+        }
+        checkShortForm("container:alias", Link::parse, problems);
+        if (!Link.parse("/container:/other/alias").toString().equals("container:alias")) {
+            problems.add("Link as the daemon returns it");
+        }
+        Baseline.assertMatches("short-forms", problems);
+    }
+
+    private static void checkShortForm(String text, Function<String, ?> parser, Set<String> problems) {
+        try {
+            String actual = parser.apply(text).toString();
+            if (!actual.equals(text)) {
+                problems.add(text + " becomes " + actual);
+            }
+        } catch (RuntimeException e) {
+            problems.add(text + " is rejected");
+        }
+    }
+
+    /**
+     * Models are compared and logged by applications.
+     */
+    @Test
+    public void modelsHaveValueSemantics() {
+        Set<String> problems = new TreeSet<>();
+        for (Class<?> type : modelClasses()) {
+            for (String method : Arrays.asList("equals", "hashCode", "toString")) {
+                boolean implemented = Arrays.stream(type.getMethods())
+                    .anyMatch(it -> it.getName().equals(method) && it.getDeclaringClass() != Object.class);
+                if (!implemented) {
+                    problems.add(name(type) + " does not implement " + method);
+                }
+            }
+        }
+        Baseline.assertMatches("value-semantics", problems);
+    }
+
+    /**
+     * Commands and models end up in log files.
+     */
+    @Test
+    public void toStringDoesNotRevealSecrets() throws Exception {
+        Set<String> problems = new TreeSet<>();
+        for (Class<?> type : modelClasses()) {
+            Object model = newModel(type);
+            for (Field field : type.getDeclaredFields()) {
+                if (field.getType() == String.class && field.getName().matches("(?i).*(password|secret|token|^auth$).*")
+                    && !Modifier.isStatic(field.getModifiers())) {
+                    field.setAccessible(true);
+                    field.set(model, Commands.PASSWORD);
+                    if (model.toString().contains(Commands.PASSWORD)) {
+                        problems.add(name(type) + "#toString() reveals " + field.getName());
+                    }
+                }
+            }
+        }
+        for (Commands command : Commands.all()) {
+            DockerCmd<?> instance = command.create(new RecordingDockerHttpClient(200, "{}"));
+            if (instance.toString().contains(Commands.PASSWORD)) {
+                problems.add(command + "#toString() reveals the registry password");
+            }
+        }
+        Baseline.assertMatches("secrets", problems);
+    }
+
+    private static Object newModel(Class<?> type) {
+        try {
+            return MAPPER.readValue("{}", type);
+        } catch (IOException e) {
+            // Some fields are mandatory.
+            return Samples.of(type);
+        }
+    }
+
+    private static Method getter(Class<?> type, Field field) {
+        return getter(type, field.getName(), field.getType());
+    }
+
+    private static Method getter(Class<?> type, String property, Class<?> returnType) {
+        for (Method method : type.getMethods()) {
+            if (method.getParameterCount() == 0 && method.getReturnType() == returnType && !method.isBridge()
+                && method.getName().matches("(?i)(get|is|has)?" + Pattern.quote(property))) {
+                return method;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isQuery(Method method) {
+        return method.getParameterCount() == 0 && !Modifier.isStatic(method.getModifiers()) && !method.isBridge()
+            && method.getDeclaringClass() != Object.class && method.getReturnType() != void.class;
+    }
+
+    /**
+     * @return whether Jackson maps the JSON properties of this class one by one
+     */
+    private static boolean isBean(Class<?> type) {
+        if (!type.getName().startsWith("com.github.dockerjava.api") || !isInstantiable(type)) {
+            return false;
+        }
+        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+            for (Method method : current.getDeclaredMethods()) {
+                if (method.isAnnotationPresent(JsonCreator.class) || method.isAnnotationPresent(JsonValue.class)) {
+                    return false;
+                }
+            }
+        }
+        return !properties(MAPPER.constructType(type)).isEmpty();
+    }
+
+    private static boolean isInner(Class<?> type) {
+        return type.getName().startsWith("com.github.dockerjava.api") && type.isMemberClass()
+            && !Modifier.isStatic(type.getModifiers()) && !type.isInterface() && !type.isEnum();
+    }
+
+    private static boolean isInstantiable(Class<?> type) {
+        if (type.isEnum() || type.isInterface() || Modifier.isAbstract(type.getModifiers())) {
+            return false;
+        }
+        for (Constructor<?> constructor : type.getDeclaredConstructors()) {
+            if (constructor.getParameterCount() == 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<Class<?>> modelClasses() {
+        List<Class<?>> classes = apiClasses().stream()
+            .filter(it -> !ResultCallback.class.isAssignableFrom(it) && isBean(it))
+            .collect(Collectors.toList());
+        if (!classes.contains(InspectContainerResponse.class)) {
+            throw new IllegalStateException("Model classes were not found, this test would check nothing");
+        }
+        return classes;
+    }
+
+    private static List<Class<?>> apiClasses() {
+        List<Class<?>> classes = new ArrayList<>();
+        try {
+            for (ClassPath.ClassInfo info : ClassPath.from(DockerObject.class.getClassLoader()).getAllClasses()) {
+                if (info.getPackageName().startsWith("com.github.dockerjava.api") && !info.getName().endsWith("Test")) {
+                    Class<?> type = info.load();
+                    boolean productCode = type.getProtectionDomain().getCodeSource().getLocation()
+                        .equals(DockerObject.class.getProtectionDomain().getCodeSource().getLocation());
+                    if (productCode && type != DockerObjectAccessor.class) {
+                        classes.add(type);
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        return classes;
+    }
+
+    private static String name(Class<?> type) {
+        return type.getName().substring(type.getName().lastIndexOf('.') + 1).replace('$', '.');
+    }
+}
