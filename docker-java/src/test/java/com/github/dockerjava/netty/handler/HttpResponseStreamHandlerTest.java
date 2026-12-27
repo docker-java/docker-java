@@ -56,7 +56,7 @@ public class HttpResponseStreamHandlerTest {
         try (InputStream inputStream = callback.getInputStream()) {
             for (int i = 0; i < readBuffer.readableBytes(); i++) {
                 int b = inputStream.read();
-                assertEquals(b, readBuffer.getByte(i));
+                assertEquals(readBuffer.getUnsignedByte(i), b);
             }
             assertTrue(inputStream.read() == -1);
         }
@@ -68,9 +68,28 @@ public class HttpResponseStreamHandlerTest {
         HttpResponseInputStream inputStream = new HttpResponseInputStream();
         ByteBuf buffer = generateByteBuf();
 
+        ByteBuf late = generateByteBuf();
+
         inputStream.write(buffer);
         inputStream.close();
-        inputStream.write(buffer);
+        inputStream.write(late);
+
+        assertEquals(0, buffer.refCnt());
+        assertEquals(0, late.refCnt());
+    }
+
+    @Test
+    public void testReadIntoOffset() throws Exception {
+        HttpResponseInputStream inputStream = new HttpResponseInputStream();
+        byte[] target = new byte[400];
+
+        inputStream.write(generateByteBuf());
+        assertEquals(100, inputStream.read(target, 0, 100));
+        assertEquals(156, inputStream.read(target, 100, 300));
+
+        for (int i = 0; i < 256; i++) {
+            assertEquals((byte) i, target[i]);
+        }
     }
 
     @Test
@@ -78,6 +97,7 @@ public class HttpResponseStreamHandlerTest {
         final HttpResponseInputStream inputStream = new HttpResponseInputStream();
 
         final ByteBuf buffer = generateByteBuf();
+        final ByteBuf blocked = generateByteBuf();
 
         final CountDownLatch firstWrite = new CountDownLatch(1);
 
@@ -86,7 +106,7 @@ public class HttpResponseStreamHandlerTest {
             try {
                 inputStream.write(buffer);
                 firstWrite.countDown();
-                inputStream.write(buffer);
+                inputStream.write(blocked);
             } catch (InterruptedException e) {
                 e.printStackTrace();
             }
@@ -100,6 +120,8 @@ public class HttpResponseStreamHandlerTest {
         inputStream.close();
 
         submit.get();
+        assertEquals(0, buffer.refCnt());
+        assertEquals(0, blocked.refCnt());
     }
 
     @Test(expected = IOException.class)
