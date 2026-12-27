@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.Serializable;
 import java.net.URI;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
@@ -59,6 +60,8 @@ public class DefaultDockerClientConfig implements Serializable, DockerClientConf
     public static final String REGISTRY_URL = "registry.url";
 
     private static final String DOCKER_JAVA_PROPERTIES = "docker-java.properties";
+
+    private static final Set<String> DOCKER_HUB_HOSTNAMES = new HashSet<>(Arrays.asList("docker.io", "index.docker.io"));
 
     private static final Set<String> CONFIG_KEYS = new HashSet<>();
 
@@ -310,7 +313,17 @@ public class DefaultDockerClientConfig implements Serializable, DockerClientConf
         AuthConfigurations authConfigurations = getDockerConfig().getAuthConfigurations();
         AuthConfig authConfig = getAuthConfig();
         if (authConfig != null) {
-            // wins over the entry for the same registry in the config file, like in effectiveAuthConfig
+            // Wins over the entries for the same registry in the config file, like in effectiveAuthConfig
+            String hostname = DockerConfigFile.convertToHostname(authConfig.getRegistryAddress());
+            boolean isDockerHub = DOCKER_HUB_HOSTNAMES.contains(hostname);
+            authConfigurations.getConfigs().keySet().removeIf(address -> {
+                String other = DockerConfigFile.convertToHostname(address);
+                return other.equals(hostname) || isDockerHub && DOCKER_HUB_HOSTNAMES.contains(other);
+            });
+            if (isDockerHub) {
+                // The only address that Docker looks for
+                authConfig.withRegistryAddress(AuthConfig.DEFAULT_SERVER_ADDRESS);
+            }
             authConfigurations.addConfig(authConfig);
         }
         return authConfigurations;
