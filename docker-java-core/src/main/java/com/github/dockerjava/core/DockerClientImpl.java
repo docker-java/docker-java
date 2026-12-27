@@ -83,13 +83,11 @@ import com.github.dockerjava.api.command.UpdateSwarmNodeCmd;
 import com.github.dockerjava.api.command.VersionCmd;
 import com.github.dockerjava.api.command.WaitContainerCmd;
 import com.github.dockerjava.api.model.AuthConfig;
-import com.github.dockerjava.api.model.ContainerSpec;
 import com.github.dockerjava.api.model.Identifier;
 import com.github.dockerjava.api.model.PruneType;
 import com.github.dockerjava.api.model.SecretSpec;
 import com.github.dockerjava.api.model.ServiceSpec;
 import com.github.dockerjava.api.model.SwarmSpec;
-import com.github.dockerjava.api.model.TaskSpec;
 import com.github.dockerjava.core.command.AttachContainerCmdImpl;
 import com.github.dockerjava.core.command.AuthCmdImpl;
 import com.github.dockerjava.core.command.BuildImageCmdImpl;
@@ -656,18 +654,7 @@ public class DockerClientImpl implements Closeable, DockerClient {
 
     @Override
     public CreateServiceCmd createServiceCmd(ServiceSpec serviceSpec) {
-        CreateServiceCmd cmd = new CreateServiceCmdImpl(getDockerCmdExecFactory().createCreateServiceCmdExec(), serviceSpec);
-
-        TaskSpec task = serviceSpec.getTaskTemplate();
-        ContainerSpec container = task != null ? task.getContainerSpec() : null;
-        if (container != null && container.getImage() != null) {
-            AuthConfig cfg = dockerClientConfig.effectiveAuthConfig(container.getImage());
-            if (cfg != null) {
-                cmd.withAuthConfig(cfg);
-            }
-        }
-
-        return cmd;
+        return new CreateServiceCmdImpl(getDockerCmdExecFactory().createCreateServiceCmdExec(), serviceSpec);
     }
 
     @Override
