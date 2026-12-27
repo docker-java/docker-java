@@ -74,6 +74,14 @@
 			<scope>test</scope>
 		</dependency>
 
+		<!-- Reads Docker's Engine API specification in the guardrail tests -->
+		<dependency>
+			<groupId>org.yaml</groupId>
+			<artifactId>snakeyaml</artifactId>
+			<version>2.5</version>
+			<scope>test</scope>
+		</dependency>
+
 		<dependency>
 			<groupId>org.hamcrest</groupId>
 			<artifactId>hamcrest-library</artifactId>

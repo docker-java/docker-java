@@ -1,0 +1,14 @@
+AttachContainerCmd#withTimestamps(Boolean) means the same for true and false
+BuildImageCmd#withDockerfile(File) fails on its own with IllegalArgumentException
+CommitCmd#withPause(Boolean) means the same for true and false
+CreateContainerCmd#withVolumes(List) fails on its own with RuntimeException for duplicates
+CreateContainerCmd#withVolumes(Volume[]) fails on its own with RuntimeException for duplicates
+CreateImageCmd sends fromSrc=- without being asked to
+LogSwarmObjectCmd#withDetails(Boolean) means the same for true and false
+PruneCmd(BUILD)#withUntilFilter(String) fails on its own with NumberFormatException
+PruneCmd(CONTAINERS)#withUntilFilter(String) fails on its own with NumberFormatException
+PruneCmd(IMAGES)#withUntilFilter(String) fails on its own with NumberFormatException
+PruneCmd(NETWORKS)#withUntilFilter(String) fails on its own with NumberFormatException
+PruneCmd(VOLUMES)#withUntilFilter(String) fails on its own with NumberFormatException
+RestartContainerCmd sends t=10 without being asked to
+StopContainerCmd sends t=10 without being asked to

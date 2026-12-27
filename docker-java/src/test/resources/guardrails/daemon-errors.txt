@@ -1,0 +1,2 @@
+CreateImageCmd hides errors that arrive in the progress stream
+LoadImageCmd hides errors that arrive in the progress stream

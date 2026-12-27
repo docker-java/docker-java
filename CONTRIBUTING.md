@@ -56,3 +56,11 @@ For secure tls (https) communication:
   * Integration tests for commands.
   * If model object has builders, then fill it with data and compare by `equals()` with expected response
   from docker daemon. If failed, then some fields mappings are wrong.
+
+# Guardrails
+
+The tests in `com.github.dockerjava.guardrails` look for the kinds of bugs that reached users before. They find commands and models by themselves, so new ones are covered without any changes.
+
+When one fails, its message lists the new problems. Fix them. The files in `docker-java/src/test/resources/guardrails` list the problems that existed when the checks were added, and the few differences that are intended. When you fix one of those, the check asks you to remove its line. Add a line only for an intended difference.
+
+To support a newer Docker version, replace `docker-java/src/test/resources/engine-api/engine-api.yaml` with the file `api/docs/v1.<version>.yaml` from [moby/moby](https://github.com/moby/moby/tree/master/api/docs). Only shorten the example keys in it to `SWMKEY-1-example`, because GitHub takes them for real secrets and rejects the push.
