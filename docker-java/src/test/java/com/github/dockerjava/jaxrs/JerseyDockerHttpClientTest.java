@@ -39,7 +39,7 @@ public class JerseyDockerHttpClientTest {
     public void reusesConnectionsWithClientCertificates() throws Exception {
         SSLContext sslContext = sslContext();
         Set<InetSocketAddress> connections = ConcurrentHashMap.newKeySet();
-        HttpsServer server = HttpsServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        HttpsServer server = HttpsServer.create(new InetSocketAddress(InetAddress.getByName("localhost"), 0), 0);
         server.setHttpsConfigurator(new HttpsConfigurator(sslContext) {
             @Override
             public void configure(HttpsParameters parameters) {
