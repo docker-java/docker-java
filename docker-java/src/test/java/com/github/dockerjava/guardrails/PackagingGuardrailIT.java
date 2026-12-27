@@ -9,7 +9,6 @@ import com.github.dockerjava.transport.DockerHttpClient;
 import com.github.dockerjava.transport.SSLConfig;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
-import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
@@ -18,9 +17,10 @@ import java.io.File;
 import java.net.URI;
 import java.net.URL;
 import java.net.URLClassLoader;
-import java.security.CodeSource;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
@@ -61,8 +61,7 @@ public class PackagingGuardrailIT {
      */
     @Test
     public void zerodepWorksOnItsOwn() throws Exception {
-        URL[] urls = {jar("docker-java-transport-zerodep").toURI().toURL()};
-        try (URLClassLoader loader = new URLClassLoader(urls, new DeclaredDependencies())) {
+        try (URLClassLoader loader = new URLClassLoader(consumerClassPath(), new SharedTypes())) {
             Class<?> type = loader.loadClass("com.github.dockerjava.zerodep.ZerodepDockerHttpClient$Builder");
             for (FakeDaemon.Endpoint endpoint : FakeDaemon.Endpoint.values()) {
                 try (FakeDaemon daemon = new FakeDaemon(endpoint, (request, in, out) -> {
@@ -131,33 +130,46 @@ public class PackagingGuardrailIT {
     }
 
     /**
-     * Has only those classes of our class path that users of zerodep get as well, because its POM names them.
+     * The class path that users get when they only depend on zerodep, going by the POM that we publish.
      */
-    private static final class DeclaredDependencies extends ClassLoader {
-
-        private final Set<String> artifacts = new HashSet<>();
-
-        DeclaredDependencies() throws Exception {
-            super(PackagingGuardrailIT.class.getClassLoader());
-            Document pom = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-                .parse(new File("../docker-java-transport-zerodep/dependency-reduced-pom.xml"));
-            NodeList dependencies = pom.getElementsByTagName("dependency");
-            for (int i = 0; i < dependencies.getLength(); i++) {
-                artifacts.add(((Element) dependencies.item(i)).getElementsByTagName("artifactId").item(0).getTextContent());
+    private static URL[] consumerClassPath() throws Exception {
+        List<URL> classPath = new ArrayList<>();
+        classPath.add(jar("docker-java-transport-zerodep").toURI().toURL());
+        NodeList dependencies = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(new File("../docker-java-transport-zerodep/dependency-reduced-pom.xml"))
+            .getElementsByTagName("dependency");
+        for (int i = 0; i < dependencies.getLength(); i++) {
+            Element dependency = (Element) dependencies.item(i);
+            NodeList scope = dependency.getElementsByTagName("scope");
+            if (scope.getLength() > 0 && !scope.item(0).getTextContent().matches("compile|runtime")
+                || dependency.getElementsByTagName("optional").getLength() > 0) {
+                continue;
             }
+            String artifact = dependency.getElementsByTagName("artifactId").item(0).getTextContent();
+            String entry = Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
+                .filter(it -> it.matches(".*/" + artifact + "(-[0-9][^/]*\\.jar|/target/classes/?)"))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(artifact + " is not on the class path"));
+            classPath.add(new File(entry).toURI().toURL());
+        }
+        return classPath.toArray(new URL[0]);
+    }
+
+    /**
+     * Has the JDK, and of our class path only the types that the test needs to talk to zerodep.
+     */
+    private static final class SharedTypes extends ClassLoader {
+
+        SharedTypes() {
+            super(ClassLoader.getSystemClassLoader().getParent());
         }
 
         @Override
-        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-            Class<?> type = super.loadClass(name, resolve);
-            CodeSource source = type.getProtectionDomain().getCodeSource();
-            String path = source == null || source.getLocation() == null ? null : source.getLocation().getPath();
-            // Classes of the JDK have no path, or one outside of the class path.
-            if (path == null || type.getClassLoader() != getParent()
-                || artifacts.stream().anyMatch(it -> path.matches(".*/" + it + "(-[0-9][^/]*\\.jar|/target/classes/)"))) {
-                return type;
+        protected Class<?> findClass(String name) throws ClassNotFoundException {
+            if (name.equals(SSLConfig.class.getName()) || name.startsWith(DockerHttpClient.class.getName())) {
+                return Class.forName(name, false, PackagingGuardrailIT.class.getClassLoader());
             }
-            throw new ClassNotFoundException(name + " is in " + path + ", which zerodep does not declare");
+            throw new ClassNotFoundException(name);
         }
     }
 
