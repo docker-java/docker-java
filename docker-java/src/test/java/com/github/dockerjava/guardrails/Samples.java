@@ -7,6 +7,7 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
@@ -147,8 +148,11 @@ final class Samples {
             try {
                 Object[] arguments = Arrays.stream(constructor.getGenericParameterTypes()).map(it -> first(it, depth)).toArray();
                 Object bean = constructor.newInstance(arguments);
-                if (arguments.length == 0 && !setters(type).isEmpty()) {
-                    result.add(fill(constructor.newInstance(), depth));
+                if (arguments.length == 0) {
+                    Object filled = constructor.newInstance();
+                    if (fill(filled, depth)) {
+                        result.add(filled);
+                    }
                 }
                 result.add(bean);
             } catch (ReflectiveOperationException | RuntimeException e) {
@@ -159,17 +163,44 @@ final class Samples {
     }
 
     /**
-     * Calls every {@code withX} method, so that no two properties of the bean are left at their default.
+     * Calls every {@code withX} method, so that no two properties of the bean are left at their default. Classes that only
+     * the daemon creates have none, so their fields are set.
+     *
+     * @return whether there was anything to fill
      */
-    private static Object fill(Object bean, int depth) {
-        for (Method method : setters(bean.getClass())) {
+    private static boolean fill(Object bean, int depth) {
+        List<Method> setters = setters(bean.getClass());
+        if (setters.isEmpty()) {
+            return fillFields(bean, depth);
+        }
+        for (Method method : setters) {
             try {
                 method.invoke(bean, first(method.getGenericParameterTypes()[0], depth));
             } catch (ReflectiveOperationException | RuntimeException e) {
                 // Best effort, ModelGuardrailTest reports broken setters.
             }
         }
-        return bean;
+        return true;
+    }
+
+    private static boolean fillFields(Object bean, int depth) {
+        boolean filled = false;
+        for (Field field : bean.getClass().getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers()) || field.isSynthetic()) {
+                continue;
+            }
+            List<Object> values = candidates(field.getGenericType(), depth + 1);
+            if (!values.isEmpty()) {
+                try {
+                    field.setAccessible(true);
+                    field.set(bean, values.get(0));
+                    filled = true;
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        }
+        return filled;
     }
 
     static List<Method> setters(Class<?> type) {

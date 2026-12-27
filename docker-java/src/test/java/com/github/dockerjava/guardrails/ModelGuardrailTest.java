@@ -199,15 +199,25 @@ public class ModelGuardrailTest {
     }
 
     /**
-     * @return what our own class makes of itself, where the Engine API only says that it is a text
+     * @return what our own class makes of itself, where the Engine API only says that it is a text or a list of texts
      */
     private static List<JsonNode> textForms(JavaType type, Schema schema) {
-        if (type == null || type.isContainerType() || schema.kind() != Kind.STRING || isEnum(type) || !isParsed(type)) {
+        if (type == null || isEnum(type) || !isParsed(type)) {
+            return Collections.emptyList();
+        }
+        if (type.isContainerType()) {
+            Schema content = schema.kind() == Kind.ARRAY ? schema.items() : schema.mapValues();
+            return content == null ? Collections.emptyList() : textForms(type.getContentType(), content).stream()
+                .map(it -> schema.kind() == Kind.ARRAY ? JSON.arrayNode().add(it) : JSON.objectNode().set("key", it))
+                .collect(Collectors.toList());
+        }
+        boolean list = schema.kind() == Kind.ARRAY && schema.items().kind() == Kind.STRING;
+        if (!list && schema.kind() != Kind.STRING) {
             return Collections.emptyList();
         }
         List<JsonNode> forms = Samples.candidates(type.getRawClass()).stream()
             .map(it -> (JsonNode) MAPPER.valueToTree(it))
-            .filter(JsonNode::isTextual)
+            .filter(it -> list ? it.isArray() && it.size() > 0 && it.get(0).isTextual() : it.isTextual())
             .collect(Collectors.toList());
         if (forms.isEmpty()) {
             throw new IllegalStateException("Don't know a text for " + type + ", please teach ModelGuardrailTest");
@@ -371,9 +381,17 @@ public class ModelGuardrailTest {
      */
     @Test
     public void gettersReturnTheirOwnField() throws Exception {
+        List<Object> models = modelClasses().stream().map(ModelGuardrailTest::newModel).collect(Collectors.toList());
+        for (Class<?> type : apiClasses()) {
+            if (isInner(type) && isBean(type.getEnclosingClass())) {
+                Constructor<?> constructor = type.getDeclaredConstructor(type.getEnclosingClass());
+                constructor.setAccessible(true);
+                models.add(constructor.newInstance(newModel(type.getEnclosingClass())));
+            }
+        }
         Set<String> problems = new TreeSet<>();
-        for (Class<?> type : modelClasses()) {
-            Object model = newModel(type);
+        for (Object model : models) {
+            Class<?> type = model.getClass();
             for (Field field : type.getDeclaredFields()) {
                 Method getter = getter(type, field);
                 if (getter == null || Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers())) {

@@ -221,7 +221,9 @@ final class EngineApi {
                     return Kind.NUMBER;
                 case "integer":
                     Object format = first("format");
+                    Object maximum = first("maximum");
                     return format != null && String.valueOf(format).matches("u?int(8|16)|int32")
+                        || maximum != null && ((Number) maximum).longValue() <= Integer.MAX_VALUE
                         ? Kind.INTEGER_32
                         : Kind.INTEGER;
                 default:

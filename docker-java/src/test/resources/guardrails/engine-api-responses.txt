@@ -29,7 +29,6 @@ Event.status is not in the Engine API
 ExternalCA.Protocol cannot hold values that Docker may add later
 HealthCheck.Retries cannot hold a 64-bit integer
 HealthState.FailingStreak cannot hold a 64-bit integer
-HostConfig.BlkioWeight cannot hold a 64-bit integer
 HostConfig.CapAdd cannot hold values that Docker may add later
 HostConfig.CapDrop cannot hold values that Docker may add later
 HostConfig.ConsoleSize cannot hold [2147483648]
