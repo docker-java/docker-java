@@ -1,0 +1,1 @@
+org/publicsuffix/list/effective_tld_names.dat

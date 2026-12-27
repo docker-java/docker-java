@@ -1,0 +1,4 @@
+httpclient5 over tcp: ignores the proxy
+httpclient5 over tls: ignores the proxy
+netty over tcp: ignores the proxy
+netty over tls: ignores the proxy
