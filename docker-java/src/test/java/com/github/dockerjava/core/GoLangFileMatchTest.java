@@ -78,7 +78,29 @@ public class GoLangFileMatchTest {
                 new Object[] {new MatchTestCase("a", "a/b/c", true, false)},
                 new Object[] {new MatchTestCase("*/b", "a/b/c", true, false)},
                 new Object[] {new MatchTestCase("**/b/*/d", "a/b/c/d", true, false)},
-                new Object[] {new MatchTestCase("**/c", "a/b/c", true, false)}};
+                new Object[] {new MatchTestCase("**/c", "a/b/c", true, false)},
+                new Object[] {new MatchTestCase("**", "file", true, false)},
+                new Object[] {new MatchTestCase("**/", "dir/file", true, false)},
+                new Object[] {new MatchTestCase("**/**", "dir/file", true, false)},
+                new Object[] {new MatchTestCase("dir/**", "dir/dir2/file", true, false)},
+                new Object[] {new MatchTestCase("dir/**", "file", false, false)},
+                new Object[] {new MatchTestCase("**/file", "file", true, false)},
+                new Object[] {new MatchTestCase("**/file", "dir/dir/file", true, false)},
+                new Object[] {new MatchTestCase("**/file", "dir/myfile", false, false)},
+                new Object[] {new MatchTestCase("**/dir", "dir/file", true, false)},
+                new Object[] {new MatchTestCase("**/foo/bar", "foo/bar", true, false)},
+                new Object[] {new MatchTestCase("**/foo/bar", "a/foo/bar", true, false)},
+                new Object[] {new MatchTestCase("**/*.txt", "file.txt", true, false)},
+                new Object[] {new MatchTestCase("**/**/*.txt", "file.txt", true, false)},
+                new Object[] {new MatchTestCase("**/**/*.txt", "dir/dir/file.txt", true, false)},
+                new Object[] {new MatchTestCase("**/.foo", "bar.foo", false, false)},
+                new Object[] {new MatchTestCase("**file", "dir/dir/file", true, false)},
+                new Object[] {new MatchTestCase("a**/*.txt", "a/file.txt", true, false)},
+                new Object[] {new MatchTestCase("a**/*.txt", "a/dir/dir/file.txt", true, false)},
+                new Object[] {new MatchTestCase("a/*.txt", "a/dir/file.txt", false, false)},
+                new Object[] {new MatchTestCase("a/**/b", "a/b", true, false)},
+                new Object[] {new MatchTestCase("a/**/b", "a/x/y/b", true, false)},
+                new Object[] {new MatchTestCase("a/**/b", "ab", false, false)}};
     }
 
     @Parameterized.Parameter
