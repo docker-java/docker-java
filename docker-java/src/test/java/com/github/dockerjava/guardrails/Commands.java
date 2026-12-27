@@ -53,6 +53,9 @@ final class Commands {
 
     private static final File BUILD_CONTEXT = createBuildContext();
 
+    /** Another directory with a Dockerfile, for options that want something that exists. */
+    private static final File OTHER_DIRECTORY = new File(BUILD_CONTEXT, "other");
+
     private final Method factory;
     private final Object[] arguments;
 
@@ -98,12 +101,16 @@ final class Commands {
 
     private static File createBuildContext() {
         try {
-            File directory = Files.createTempDirectory("guardrails").toFile();
-            File dockerfile = new File(directory, "Dockerfile");
-            Files.write(dockerfile.toPath(), "FROM scratch\n".getBytes());
-            dockerfile.deleteOnExit();
-            directory.deleteOnExit();
-            return directory;
+            File context = Files.createTempDirectory("guardrails").toFile();
+            // Deleted in reverse order.
+            for (File directory : Arrays.asList(context, new File(context, "other"))) {
+                directory.mkdir();
+                directory.deleteOnExit();
+                File dockerfile = new File(directory, "Dockerfile");
+                Files.write(dockerfile.toPath(), "FROM scratch\n".getBytes());
+                dockerfile.deleteOnExit();
+            }
+            return context;
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
@@ -111,6 +118,22 @@ final class Commands {
 
     Class<?> type() {
         return factory.getReturnType();
+    }
+
+    /**
+     * @return values to try for an option with one parameter
+     */
+    static List<Object> values(Method option) {
+        switch (option.getName()) {
+            case "withUntilFilter":
+                return Collections.singletonList("10m");
+            case "withDockerfile":
+                return Collections.singletonList(new File(OTHER_DIRECTORY, "Dockerfile"));
+            case "withHostResource":
+                return Collections.singletonList(OTHER_DIRECTORY.getPath());
+            default:
+                return Samples.candidates(option.getGenericParameterTypes()[0]);
+        }
     }
 
     /**
@@ -135,6 +158,13 @@ final class Commands {
      * @return a new command with everything set that the command cannot do without
      */
     DockerCmd<?> create(RecordingDockerHttpClient httpClient) {
+        return create(httpClient, null);
+    }
+
+    /**
+     * @param option the option that will be set next, or null
+     */
+    DockerCmd<?> create(RecordingDockerHttpClient httpClient, Method option) {
         DockerCmd<?> command = createIncomplete(httpClient);
         if (command instanceof CreateContainerCmd) {
             // Addresses and aliases only exist in user-defined networks.
@@ -148,7 +178,10 @@ final class Commands {
         } else if (command instanceof CreateNetworkCmd) {
             ((CreateNetworkCmd) command).withName("network");
         } else if (command instanceof CopyArchiveToContainerCmd) {
-            ((CopyArchiveToContainerCmd) command).withTarInputStream(new ByteArrayInputStream(new byte[0]));
+            // There can only be one source.
+            if (option == null || !option.getName().equals("withTarInputStream")) {
+                ((CopyArchiveToContainerCmd) command).withHostResource(BUILD_CONTEXT.getPath());
+            }
         } else if (command instanceof CreateConfigCmd) {
             ((CreateConfigCmd) command).withName("config").withData(new byte[] {1});
         } else if (command instanceof RenameContainerCmd) {
