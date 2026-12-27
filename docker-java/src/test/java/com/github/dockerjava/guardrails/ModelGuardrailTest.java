@@ -268,10 +268,8 @@ public class ModelGuardrailTest {
         examples.add(JSON.nullNode());
         switch (schema.kind()) {
             case INTEGER:
-                examples.add(JSON.numberNode(Integer.MAX_VALUE + 1L));
-                break;
             case INTEGER_32:
-                examples.add(JSON.numberNode(1));
+                examples.add(JSON.numberNode(schema.largestInteger()));
                 break;
             case NUMBER:
                 examples.add(JSON.numberNode(1.5));
