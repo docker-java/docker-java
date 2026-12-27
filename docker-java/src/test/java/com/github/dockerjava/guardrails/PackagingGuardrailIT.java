@@ -52,16 +52,16 @@ public class PackagingGuardrailIT {
     @Test
     public void everyModuleIsComparedWithARelease() throws Exception {
         Set<String> problems = new TreeSet<>();
-        for (File module : new File("..").listFiles(it -> it.getName().startsWith("docker-java-") && new File(it, "src/main/java").exists())) {
+        for (File module : new File("..").listFiles(it -> it.getName().startsWith("docker-java") && new File(it, "src/main/java").exists())) {
             // Not released.
             if (module.getName().equals("docker-java-transport-tck")) {
                 continue;
             }
             File report = new File(module, "target/japicmp/japicmp.xml");
-            assertTrue("Build " + module.getName() + " first, up to the phase verify", report.exists());
+            assertTrue("Build " + module.getName() + " first", report.exists());
             String version = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(report)
                 .getDocumentElement().getAttribute("oldVersion");
-            if (!version.matches("[0-9]+\\.[0-9]+\\.[0-9]+")) {
+            if (!version.matches("[0-9]+\\.[0-9]+\\.[0-9]+(-.+)?") || version.endsWith("-SNAPSHOT")) {
                 problems.add(module.getName() + " is compared with " + version);
             }
         }

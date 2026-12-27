@@ -43,6 +43,8 @@ public class BuildGuardrailTest {
         for (Element dependency : elements(bom, "dependency")) {
             assertEquals("dependencyManagement", dependency.getParentNode().getParentNode().getNodeName());
             managed.add(child(dependency, "artifactId"));
+            assertEquals("${project.groupId}", child(dependency, "groupId"));
+            assertEquals("${project.version}", child(dependency, "version"));
         }
         assertEquals(published, managed);
     }

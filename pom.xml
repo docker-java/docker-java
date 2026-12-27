@@ -282,7 +282,8 @@
 					</configuration>
 					<executions>
 						<execution>
-							<phase>verify</phase>
+							<!-- Integration tests check the report -->
+							<phase>pre-integration-test</phase>
 							<goals>
 								<goal>cmp</goal>
 							</goals>

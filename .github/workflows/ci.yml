@@ -98,9 +98,9 @@ jobs:
         with:
           path: ~/.m2/wrapper/dists
           key: ${{ runner.os }}-maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
-      # The excluded tests need Testcontainers, which does not support these versions itself.
+      # The excluded test needs Testcontainers, which does not support these versions itself.
       - name: Build and test with old versions
         run: >
           ./mvnw --no-transfer-progress -pl docker-java -am test
-          -Dtest='!HttpClient5Tests,!OkHttpClientTests' -Dsurefire.failIfNoSpecifiedTests=false
+          -Dtest='!HttpClient5Tests#testHijacking,!OkHttpClientTests#testHijacking' -Dsurefire.failIfNoSpecifiedTests=false
           -Djackson.version=2.8.8 -Djackson-annotations.version=2.8.8 -Dhttpclient5.version=5.4

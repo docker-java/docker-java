@@ -24,13 +24,15 @@ jobs:
       - name: Check the release notes
         env:
           TAG: ${{ steps.draft.outputs.tag_name }}
+          NAME: ${{ steps.draft.outputs.name }}
           NOTES: ${{ steps.draft.outputs.body }}
         run: |
           echo "$TAG"
+          echo "$NAME"
           echo "$NOTES"
           [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           for variable in $(grep -oE '\$[A-Z_]+' .github/release-drafter.yml | sort -u); do
-            if grep -E -- "\\$variable([^A-Z_]|\$)" <<< "$NOTES"; then
+            if grep -E -- "\\$variable([^A-Z_]|\$)" <<< "$NAME $NOTES"; then
               echo "::error::Release Drafter does not know $variable"
               exit 1
             fi

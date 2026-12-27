@@ -52,6 +52,6 @@ jobs:
           MAVEN_USERNAME: ${{ env.DRY_RUN == 'true' && 'dry-run' || secrets.SONATYPE_CENTRAL_USERNAME }}
           MAVEN_CENTRAL_TOKEN: ${{ env.DRY_RUN == 'true' && 'dry-run' || secrets.SONATYPE_CENTRAL_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ env.DRY_RUN == 'true' && 'dry-run' || secrets.MAVEN_GPG_PASSPHRASE }}
-        run: ./mvnw --no-transfer-progress -Prelease deploy -DskipTests -DskipPublishing="$DRY_RUN"
+        run: ./mvnw --no-transfer-progress -Prelease deploy -DskipTests -DskipUpload="$DRY_RUN"
       - name: Check what was built
         run: .github/check-release.sh
