@@ -10,6 +10,7 @@ import com.github.dockerjava.transport.SSLConfig;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
+import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.DataInputStream;
 import java.io.File;
 import java.net.URI;
@@ -100,6 +101,28 @@ public class PackagingGuardrailIT {
             }
         }
         assertEquals(Collections.emptySet(), problems);
+    }
+
+    /**
+     * japicmp finds no differences, and doesn't complain, when it can't find the old version.
+     */
+    @Test
+    public void everyModuleIsComparedWithARelease() throws Exception {
+        Set<String> problems = new TreeSet<>();
+        for (File module : new File("..").listFiles(it -> it.getName().startsWith("docker-java-") && new File(it, "src/main/java").exists())) {
+            // Not released.
+            if (module.getName().equals("docker-java-transport-tck")) {
+                continue;
+            }
+            File report = new File(module, "target/japicmp/japicmp.xml");
+            assertTrue("Build " + module.getName() + " first, up to the phase verify", report.exists());
+            String version = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(report)
+                .getDocumentElement().getAttribute("oldVersion");
+            if (!version.matches("[0-9]+\\.[0-9]+\\.[0-9]+")) {
+                problems.add(module.getName() + " is compared with " + version);
+            }
+        }
+        Baseline.assertMatches("compatibility", problems);
     }
 
     private static File jar(String module) {
