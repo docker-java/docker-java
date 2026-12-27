@@ -1,13 +1,17 @@
 package com.github.dockerjava.guardrails;
 
 import com.github.dockerjava.transport.DockerHttpClient;
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.commons.io.IOUtils;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +21,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.GZIPInputStream;
 
 /**
  * A daemon that gives the same answer to everything and remembers what it was asked.
@@ -50,7 +55,29 @@ class RecordingDockerHttpClient implements DockerHttpClient {
 
         @Override
         public String toString() {
-            return method + " " + path + " " + query + " " + headers + " " + new String(body, StandardCharsets.ISO_8859_1);
+            return method + " " + path + " " + query + " " + headers + " " + describe(body);
+        }
+
+        /**
+         * Archives contain the current time, which would make every request look different.
+         */
+        private static String describe(byte[] body) {
+            boolean compressed = body.length > 2 && body[0] == (byte) 0x1f && body[1] == (byte) 0x8b;
+            StringBuilder description = new StringBuilder(compressed ? "compressed " : "");
+            try (InputStream content = compressed ? new GZIPInputStream(new ByteArrayInputStream(body)) : new ByteArrayInputStream(body)) {
+                byte[] bytes = IOUtils.toByteArray(content);
+                if (bytes.length < 512 || !new String(bytes, 257, 5, StandardCharsets.ISO_8859_1).equals("ustar")) {
+                    return description.append(new String(bytes, StandardCharsets.ISO_8859_1)).toString();
+                }
+                TarArchiveInputStream archive = new TarArchiveInputStream(new ByteArrayInputStream(bytes));
+                for (TarArchiveEntry entry = archive.getNextTarEntry(); entry != null; entry = archive.getNextTarEntry()) {
+                    description.append(Arrays.asList(entry.getName(), entry.getLinkName(), entry.getMode(),
+                        new String(IOUtils.toByteArray(archive), StandardCharsets.ISO_8859_1)));
+                }
+                return description.toString();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
         }
     }
 
