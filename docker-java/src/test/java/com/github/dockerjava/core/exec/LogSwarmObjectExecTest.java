@@ -14,6 +14,7 @@ import java.util.Collections;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -25,10 +26,17 @@ public class LogSwarmObjectExecTest {
     private final DockerHttpClient httpClient = mock(DockerHttpClient.class);
 
     @Test
-    public void asksForDetails() throws Exception {
+    public void asksForDetailsOfAService() throws Exception {
         client().logServiceCmd("service").withDetails(true).exec(new ResultCallback.Adapter<Frame>()).awaitCompletion();
 
-        assertThat(sentRequest().path(), containsString("details=true"));
+        assertThat(sentRequest().path(), allOf(containsString("/services/service/logs"), containsString("details=true")));
+    }
+
+    @Test
+    public void asksForDetailsOfATask() throws Exception {
+        client().logTaskCmd("task").withDetails(true).exec(new ResultCallback.Adapter<Frame>()).awaitCompletion();
+
+        assertThat(sentRequest().path(), allOf(containsString("/tasks/task/logs"), containsString("details=true")));
     }
 
     private DockerHttpClient.Request sentRequest() {
