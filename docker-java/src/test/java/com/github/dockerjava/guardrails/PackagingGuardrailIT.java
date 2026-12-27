@@ -141,8 +141,9 @@ public class PackagingGuardrailIT {
         for (int i = 0; i < dependencies.getLength(); i++) {
             Element dependency = (Element) dependencies.item(i);
             NodeList scope = dependency.getElementsByTagName("scope");
+            NodeList optional = dependency.getElementsByTagName("optional");
             if (scope.getLength() > 0 && !scope.item(0).getTextContent().matches("compile|runtime")
-                || dependency.getElementsByTagName("optional").getLength() > 0) {
+                || optional.getLength() > 0 && optional.item(0).getTextContent().equals("true")) {
                 continue;
             }
             String artifact = dependency.getElementsByTagName("artifactId").item(0).getTextContent();
