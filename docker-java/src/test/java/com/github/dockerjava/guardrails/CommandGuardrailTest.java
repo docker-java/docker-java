@@ -59,7 +59,7 @@ public class CommandGuardrailTest {
                 String name = command + "#" + describe(option);
                 String unchanged = send(command, null).toString();
                 boolean effective = false;
-                for (Object value : Samples.candidates(option.getGenericParameterTypes()[0])) {
+                for (Object value : Commands.values(option)) {
                     String request;
                     try {
                         request = send(command, option, new Object[] {value}).toString();
@@ -97,7 +97,7 @@ public class CommandGuardrailTest {
             for (Method option : Samples.setters(command.type(), true)) {
                 String name = command + "#" + option.getName();
                 Type[] types = option.getGenericParameterTypes();
-                Object[] arguments = Arrays.stream(types).map(type -> Samples.candidates(type).get(0)).toArray();
+                Object[] arguments = firstValues(option);
                 Recorded request = send(command, option, arguments);
                 for (int i = 0; i < types.length; i++) {
                     Object[] changed = arguments.clone();
@@ -121,7 +121,7 @@ public class CommandGuardrailTest {
         for (Commands command : Commands.all()) {
             check(command, send(command, null), problems);
             for (Method option : Samples.setters(command.type())) {
-                for (Object value : Samples.candidates(option.getGenericParameterTypes()[0])) {
+                for (Object value : Commands.values(option)) {
                     Recorded request;
                     try {
                         request = send(command, option, new Object[] {value});
@@ -131,6 +131,9 @@ public class CommandGuardrailTest {
                     }
                     check(command, request, problems);
                 }
+            }
+            for (Method option : Samples.setters(command.type(), true)) {
+                check(command, send(command, option, firstValues(option)), problems);
             }
         }
         Baseline.assertMatches("engine-api-requests", problems);
@@ -165,7 +168,7 @@ public class CommandGuardrailTest {
 
             for (Method option : Samples.setters(command.type())) {
                 Set<String> effective = new HashSet<>();
-                List<Object> values = Samples.candidates(option.getGenericParameterTypes()[0]);
+                List<Object> values = Commands.values(option);
                 for (Object value : values) {
                     RecordingDockerHttpClient optionClient = new RecordingDockerHttpClient(200, "{}");
                     try {
@@ -378,12 +381,13 @@ public class CommandGuardrailTest {
             }
         }
         request.query.forEach((name, values) -> values.forEach(value -> {
-            if (value.matches("(?s).*%[0-9A-Fa-f]{2}.*")) {
+            // The latter is a JSON text that contains JSON.
+            if (value.matches("(?s).*%[0-9A-Fa-f]{2}.*") || value.startsWith("\"")) {
                 problems.add(command + ": query parameter " + name + " is encoded twice");
             }
         }));
-        if (request.query.containsKey("filters")) {
-            MAPPER.readTree(request.query.get("filters").first());
+        if (request.query.containsKey("filters") && !MAPPER.readTree(request.query.get("filters").first()).isObject()) {
+            problems.add(command + ": filters are not a JSON object");
         }
 
         checkCredentials(request, problems);
@@ -417,11 +421,15 @@ public class CommandGuardrailTest {
 
     private static Recorded send(Commands command, Method option, Object... arguments) {
         RecordingDockerHttpClient httpClient = new RecordingDockerHttpClient(200, "{}");
-        DockerCmd<?> instance = command.create(httpClient);
+        DockerCmd<?> instance = command.create(httpClient, option);
         if (option != null && Commands.invoke(option, instance, arguments) != instance) {
             throw new ChainBrokenException();
         }
         return Commands.send(instance, httpClient);
+    }
+
+    private static Object[] firstValues(Method option) {
+        return Arrays.stream(option.getGenericParameterTypes()).map(type -> Samples.candidates(type).get(0)).toArray();
     }
 
     private static String describe(Method option) {

@@ -6,7 +6,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 import static org.junit.Assert.fail;
@@ -18,7 +20,8 @@ import static org.junit.Assert.fail;
 final class Baseline {
 
     /**
-     * Ends lines that only apply where Java has no Unix sockets of its own.
+     * Ends lines that only apply where Java has no Unix sockets of its own. Even there they don't apply all the time,
+     * because the garbage collector sometimes closes what we forgot.
      */
     private static final String OLD_JAVA = " (before Java 16)";
 
@@ -34,14 +37,17 @@ final class Baseline {
         }
     }
 
-    static Set<String> known(String name) {
-        Set<String> known = new TreeSet<>();
+    /**
+     * @return the known problems, and whether each of them always occurs
+     */
+    private static Map<String, Boolean> read(String name) {
+        Map<String, Boolean> known = new TreeMap<>();
         try (InputStream in = Baseline.class.getResourceAsStream("/" + path(name))) {
             for (String line : IOUtils.readLines(in, StandardCharsets.UTF_8)) {
                 if (line.trim().isEmpty() || line.startsWith("#") || line.endsWith(OLD_JAVA) && !isOldJava()) {
                     continue;
                 }
-                known.add(line.replace(OLD_JAVA, "").trim());
+                known.put(line.replace(OLD_JAVA, "").trim(), !line.endsWith(OLD_JAVA));
             }
         } catch (IOException e) {
             throw new IllegalStateException(e);
@@ -49,15 +55,24 @@ final class Baseline {
         return known;
     }
 
+    static Set<String> known(String name) {
+        return read(name).keySet();
+    }
+
     private static String path(String name) {
         return "guardrails/" + name + ".txt";
     }
 
     static void assertMatches(String name, Collection<String> actual) {
-        Set<String> known = known(name);
+        Map<String, Boolean> known = read(name);
         Set<String> added = new TreeSet<>(actual);
-        added.removeAll(known);
-        Set<String> fixed = new TreeSet<>(known);
+        added.removeAll(known.keySet());
+        Set<String> fixed = new TreeSet<>();
+        known.forEach((line, always) -> {
+            if (always) {
+                fixed.add(line);
+            }
+        });
         fixed.removeAll(actual);
 
         StringBuilder message = new StringBuilder();

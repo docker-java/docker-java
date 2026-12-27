@@ -1,16 +1,8 @@
 AttachContainerCmd#withTimestamps(Boolean) has no effect on the request
 BuildImageCmd#withBaseDirectory(File) has no effect on the request
-BuildImageCmd#withDockerfile(File) fails with IllegalArgumentException
 CopyArchiveFromContainerCmd#withHostPath(String) has no effect on the request
-CopyArchiveToContainerCmd#withDirChildrenOnly(boolean) has no effect on the request
-CopyArchiveToContainerCmd#withHostResource(String) fails with DockerClientException
 CreateContainerCmd#withVolumes(List) fails with RuntimeException for duplicates
 CreateContainerCmd#withVolumes(Volume[]) fails with RuntimeException for duplicates
 CreateImageCmd#withImageStream(InputStream) has no effect on the request
 LogSwarmObjectCmd#withDetails(Boolean) has no effect on the request
-PruneCmd(BUILD)#withUntilFilter(String) fails with NumberFormatException
-PruneCmd(CONTAINERS)#withUntilFilter(String) fails with NumberFormatException
-PruneCmd(IMAGES)#withUntilFilter(String) fails with NumberFormatException
-PruneCmd(NETWORKS)#withUntilFilter(String) fails with NumberFormatException
-PruneCmd(VOLUMES)#withUntilFilter(String) fails with NumberFormatException
 RestartContainerCmd#withtTimeout(Integer) sends the same as withTimeout
