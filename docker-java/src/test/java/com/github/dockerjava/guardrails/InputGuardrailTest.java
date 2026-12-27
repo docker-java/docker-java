@@ -34,6 +34,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
@@ -44,6 +45,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertArrayEquals;
@@ -73,10 +76,21 @@ public class InputGuardrailTest {
         File temporaryFiles = temporaryFolder.newFolder("tmp");
         System.setProperty("java.io.tmpdir", temporaryFiles.getPath());
         try {
+            // Unlike File, Files may have remembered the original directory.
+            Path probe = Files.createTempFile("probe", "");
+            Files.delete(probe);
+            Set<Path> before = ourTemporaryFiles(probe.getParent());
             checkArchives();
+            assertEquals("temporary files left behind", before, ourTemporaryFiles(probe.getParent()));
             assertArrayEquals("temporary files left behind", new String[0], temporaryFiles.list());
         } finally {
             System.setProperty("java.io.tmpdir", tmpdir);
+        }
+    }
+
+    private static Set<Path> ourTemporaryFiles(Path directory) throws IOException {
+        try (Stream<Path> files = Files.list(directory)) {
+            return files.filter(it -> it.getFileName().toString().startsWith("docker-java")).collect(Collectors.toCollection(TreeSet::new));
         }
     }
 

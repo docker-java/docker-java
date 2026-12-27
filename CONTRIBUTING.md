@@ -59,7 +59,7 @@ For secure tls (https) communication:
 
 # Guardrails
 
-Each of these checks stands for a kind of bug that reached users before. They cover new code without any changes to them, because they find commands, models, modules and transports by themselves.
+Each of these checks stands for a kind of bug that reached users before. They cover new code without any changes to them, because they find commands, models and modules by themselves. A new transport has to be added to `TransportGuardrailTest`, and `BuildGuardrailTest` fails until that is done.
 
 | Check | What it notices |
 | --- | --- |
@@ -68,7 +68,7 @@ Each of these checks stands for a kind of bug that reached users before. They co
 | `InputGuardrailTest` | Problems with build contexts, `.dockerignore`, `config.json`, image names, certificates and output frames |
 | `TransportGuardrailTest` | Leaks, hanging streams, lost or changed bytes in any transport, over TCP, TLS and Unix sockets |
 | `RealDockerGuardrailIT` | The same kind of problems, where only a real daemon can tell |
-| `BuildGuardrailTest`, `PackagingGuardrailIT` | Modules missing in the BOM, classes in the zerodep JAR that are not relocated |
+| `BuildGuardrailTest`, `PackagingGuardrailIT` | Modules missing in the BOM, transports without checks, a zerodep JAR that is incomplete or not relocated |
 | japicmp | Changes that are not compatible with the latest release |
 | Checkstyle | Printing to the console |
 | The `oldest-dependencies` job in `ci.yml` | Code that needs newer versions of Jackson or HttpClient than we promise |

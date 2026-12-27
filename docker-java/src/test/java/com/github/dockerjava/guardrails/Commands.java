@@ -29,6 +29,7 @@ import com.github.dockerjava.core.DockerClientImpl;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
@@ -184,7 +185,9 @@ final class Commands {
                 .build(),
             httpClient
         );
-        return (DockerCmd<?>) invoke(factory, client, arguments);
+        // A stream can only be read once.
+        Object[] fresh = Arrays.stream(arguments).map(it -> it instanceof InputStream ? Samples.of(InputStream.class) : it).toArray();
+        return (DockerCmd<?>) invoke(factory, client, fresh);
     }
 
     /**

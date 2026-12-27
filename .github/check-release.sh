@@ -21,9 +21,11 @@ for pom in pom.xml docker-java*/pom.xml; do
   else
     suffixes=(.pom .jar -sources.jar -javadoc.jar)
   fi
+  # The other names start like that of the POM. "*.jar" would also match "-sources.jar".
+  signed_poms=("$module"/target/*.pom.asc)
   for suffix in "${suffixes[@]}"; do
-    signatures=("$module"/target/*"$suffix".asc)
-    [ -s "${signatures[0]}" ] || fail "$module has no signed file *$suffix"
+    file=${signed_poms[0]%.pom.asc}$suffix
+    [ -s "$file.asc" ] || fail "$module has no signature for $file"
   done
 done
 echo "Everything is signed."

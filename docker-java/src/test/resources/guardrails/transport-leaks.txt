@@ -1,1 +1,1 @@
-jersey over tls
+jersey over tls: still waiting for at most a few pooled connections

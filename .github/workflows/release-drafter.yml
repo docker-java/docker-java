@@ -19,7 +19,8 @@ jobs:
           dry-run: ${{ github.event_name == 'pull_request' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # Variables that Release Drafter does not know are left as they are.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Variables that Release Drafter does not know are left as they are. Titles of pull requests may contain others.
       - name: Check the release notes
         env:
           TAG: ${{ steps.draft.outputs.tag_name }}
@@ -28,4 +29,9 @@ jobs:
           echo "$TAG"
           echo "$NOTES"
           [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          ! grep -E '^- .*\$[A-Z]|^\$[A-Z]' <<< "$NOTES"
+          for variable in $(grep -oE '\$[A-Z_]+' .github/release-drafter.yml | sort -u); do
+            if grep -E -- "\\$variable([^A-Z_]|\$)" <<< "$NOTES"; then
+              echo "::error::Release Drafter does not know $variable"
+              exit 1
+            fi
+          done

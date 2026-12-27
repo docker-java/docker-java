@@ -4,7 +4,6 @@ AuthCmd body.identitytoken is not in the Engine API
 AuthCmd body.registrytoken is not in the Engine API
 AuthCmd body.stackOrchestrator is not in the Engine API
 BuildImageCmd: POST /build wants a single value for extrahosts
-BuildImageCmd: POST /build wants a single value for t
 CommitCmd body.DisableNetwork is not in the Engine API
 CommitCmd body.Memory is not in the Engine API
 CommitCmd body.MemorySwap is not in the Engine API

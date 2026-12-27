@@ -114,14 +114,20 @@ final class EngineApi {
         }
 
         boolean isRepeatable(String queryParameter) {
-            return queryParameterSchema(queryParameter).kind() == Kind.ARRAY;
+            // The type of "t" is a string, only its description says that there can be several.
+            return queryParameterSchema(queryParameter).kind() == Kind.ARRAY
+                || String.valueOf(queryParameter(queryParameter).get("description")).contains("several `" + queryParameter + "` parameters");
         }
 
         private Schema queryParameterSchema(String name) {
+            return new Schema(map(queryParameter(name).get("schema")));
+        }
+
+        private Map<String, Object> queryParameter(String name) {
             for (Object parameter : list(node.get("parameters"))) {
                 Map<String, Object> resolved = resolve(map(parameter));
                 if ("query".equals(resolved.get("in")) && name.equals(resolved.get("name"))) {
-                    return new Schema(map(resolved.get("schema")));
+                    return resolved;
                 }
             }
             throw new IllegalArgumentException(this + " has no query parameter " + name);

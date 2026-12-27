@@ -30,7 +30,6 @@ import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -44,13 +43,17 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.GZIPOutputStream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -68,7 +71,10 @@ public class TransportGuardrailTest {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(TransportGuardrailTest.class);
 
-    private static final Map<String, Function<DockerClientConfig, DockerClient>> TRANSPORTS = new LinkedHashMap<>();
+    /**
+     * BuildGuardrailTest makes sure that no transport is missing here.
+     */
+    static final Map<String, Function<DockerClientConfig, DockerClient>> TRANSPORTS = new LinkedHashMap<>();
 
     static {
         TRANSPORTS.put("httpclient5", config -> DockerClientImpl.getInstance(config,
@@ -106,7 +112,7 @@ public class TransportGuardrailTest {
                     result.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
                 } catch (Exception e) {
                     LOGGER.info("{}: {}", transport, name, e);
-                    problems.add(transport);
+                    problems.add(transport + ": " + reason(e));
                 }
             });
             Baseline.assertMatches("transport-" + name, problems);
@@ -117,6 +123,18 @@ public class TransportGuardrailTest {
                 resource.close();
             }
         }
+    }
+
+    /**
+     * @return what went wrong, without the details that differ between runs
+     */
+    private static String reason(Exception e) {
+        Throwable cause = e instanceof ExecutionException ? e.getCause() : e;
+        if (!(cause instanceof AssertionError)) {
+            return cause instanceof TimeoutException ? "hangs" : "fails";
+        }
+        Matcher words = Pattern.compile("[A-Za-z ]+").matcher(String.valueOf(cause.getMessage()));
+        return words.lookingAt() ? words.group().trim() : "wrong result";
     }
 
     private static void run(
@@ -132,8 +150,11 @@ public class TransportGuardrailTest {
                 .withApiVersion(Commands.API_VERSION)
                 .build());
             resources.add(client);
-            scenario.run(client, daemon);
-            client.close();
+            try {
+                scenario.run(client, daemon);
+            } finally {
+                client.close();
+            }
         }
     }
 
@@ -183,9 +204,9 @@ public class TransportGuardrailTest {
                     client.infoCmd().exec();
                     return;
                 }
-                assertThrows(RuntimeException.class, () -> client.infoCmd().exec());
+                assertThrows("ignores the proxy", RuntimeException.class, () -> client.infoCmd().exec());
                 String address = daemon.uri().getAuthority();
-                assertTrue(proxy.requests.stream().anyMatch(it -> it.target.contains(address)));
+                assertTrue("fails before it reaches the proxy", proxy.requests.stream().anyMatch(it -> it.target.contains(address)));
             });
         } finally {
             System.setProperties(before);
@@ -210,24 +231,51 @@ public class TransportGuardrailTest {
     }
 
     @Test
-    public void largeBinaryDataSurvives() throws Exception {
-        byte[] data = new byte[3 * 1024 * 1024 + 7];
-        for (int i = 0; i < data.length; i++) {
-            data[i] = (byte) (i ^ i >>> 8);
-        }
-        onEveryTransport("binary-data", (request, in, out) -> {
-            if (request.method.equals("GET")) {
-                FakeDaemon.respond(out, 200, "application/x-tar", data);
-            } else {
-                FakeDaemon.respond(out, 200, "application/json", "{}".getBytes(UTF_8));
+    public void downloadsAreComplete() throws Exception {
+        byte[] large = binaryData(3 * 1024 * 1024 + 7);
+        downloadIsComplete("large-downloads", large, archive -> assertArrayEquals("different content", large, IOUtils.toByteArray(archive)));
+        byte[] small = binaryData(1000);
+        downloadIsComplete("small-downloads", small, archive -> assertArrayEquals("different content", small, IOUtils.toByteArray(archive)));
+        downloadIsComplete("single-bytes", small, archive -> {
+            for (byte expected : small) {
+                assertEquals("different content", expected & 0xff, archive.read());
             }
+            assertEquals("no end", -1, archive.read());
+        });
+    }
+
+    private interface Download {
+        void check(InputStream archive) throws IOException;
+    }
+
+    private static void downloadIsComplete(String name, byte[] data, Download download) throws Exception {
+        onEveryTransport(name, (request, in, out) -> {
+            FakeDaemon.respond(out, 200, "application/x-tar", data);
             return true;
         }, (client, daemon) -> {
             try (InputStream archive = client.copyArchiveFromContainerCmd("container", "/").exec()) {
-                assertArrayEquals(data, IOUtils.toByteArray(archive));
+                download.check(archive);
             }
+        });
+    }
+
+    private static byte[] binaryData(int size) {
+        byte[] data = new byte[size];
+        for (int i = 0; i < data.length; i++) {
+            data[i] = (byte) (i ^ i >>> 8);
+        }
+        return data;
+    }
+
+    @Test
+    public void uploadsAreComplete() throws Exception {
+        byte[] data = binaryData(3 * 1024 * 1024 + 7);
+        onEveryTransport("uploads", (request, in, out) -> {
+            FakeDaemon.respond(out, 200, "application/json", "{}".getBytes(UTF_8));
+            return true;
+        }, (client, daemon) -> {
             client.loadImageCmd(new ByteArrayInputStream(data)).exec();
-            assertArrayEquals(data, daemon.requests.get(1).body);
+            assertArrayEquals(data, daemon.requests.get(0).body);
         });
     }
 
@@ -329,6 +377,20 @@ public class TransportGuardrailTest {
      */
     @Test
     public void memoryIsReleased() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Queue<Closeable> resources = new ConcurrentLinkedQueue<>();
+        try {
+            Set<String> problems = executor.submit(() -> findUnreleasedMemory(resources)).get(3, TimeUnit.MINUTES);
+            Baseline.assertMatches("transport-memory", problems);
+        } finally {
+            executor.shutdownNow();
+            for (Closeable resource : resources) {
+                resource.close();
+            }
+        }
+    }
+
+    private static Set<String> findUnreleasedMemory(Queue<Closeable> resources) throws Exception {
         int megabytes = 64;
         byte[] frame = FakeDaemon.frame(1, new byte[64 * 1024]);
         byte[] archive = new byte[1024 * 1024];
@@ -383,9 +445,9 @@ public class TransportGuardrailTest {
                         problems.add(transport.getKey() + " keeps container output in memory");
                     }
                 }
-            }, new ArrayList<>());
+            }, resources);
         }
-        Baseline.assertMatches("transport-memory", problems);
+        return problems;
     }
 
     private static long usedMemory() {
@@ -407,13 +469,13 @@ public class TransportGuardrailTest {
             }
             return false;
         }, (client, daemon) -> {
-            Output output = new Output();
+            Output output = new Output("first".length());
             client.logContainerCmd("container").withFollowStream(true).withStdOut(true).exec(output);
-            assertTrue("output arrives", output.received.await(10, TimeUnit.SECONDS));
+            assertTrue("no output", output.received.await(10, TimeUnit.SECONDS));
             assertEquals("first", output.toString());
             output.close();
             waitUntil("connection closed", () -> daemon.openConnections() == 0);
-            assertTrue("callback completed", output.awaitCompletion(10, TimeUnit.SECONDS));
+            assertTrue("callback not completed", output.awaitCompletion(10, TimeUnit.SECONDS));
         });
     }
 
@@ -444,11 +506,11 @@ public class TransportGuardrailTest {
         }, (client, daemon) -> {
             String container = UUID.randomUUID().toString();
             started.put(container, new CountDownLatch(1));
-            Output output = new Output();
+            Output output = new Output("first".length());
             client.attachContainerCmd(container).withFollowStream(true).withStdOut(true).exec(output);
-            assertTrue("attached", output.awaitStarted(10, TimeUnit.SECONDS));
+            assertTrue("not attached", output.awaitStarted(10, TimeUnit.SECONDS));
             client.startContainerCmd(container).exec();
-            assertTrue("output arrives", output.received.await(10, TimeUnit.SECONDS));
+            assertTrue("no output", output.received.await(10, TimeUnit.SECONDS));
             assertEquals("first", output.toString());
         });
     }
@@ -458,21 +520,26 @@ public class TransportGuardrailTest {
         onEveryTransport("stdin", (request, in, out) -> {
             startSession(request, out);
             ByteArrayOutputStream line = new ByteArrayOutputStream();
+            int next;
             do {
-                line.write(in.read());
-            } while (line.toByteArray()[line.size() - 1] != '\n');
+                next = in.read();
+                if (next < 0) {
+                    return false;
+                }
+                line.write(next);
+            } while (next != '\n');
             out.write(FakeDaemon.frame(1, line.toByteArray()));
             return false;
         }, (client, daemon) -> {
             try (PipedOutputStream input = new PipedOutputStream(); PipedInputStream stdin = new PipedInputStream(input)) {
-                Output output = new Output();
-                client.execStartCmd("exec").withDetach(false).withTty(false).withStdIn(stdin).exec(output);
                 byte[] text = {'h', 'i', (byte) 0xff, 0, '\n'};
+                Output output = new Output(text.length);
+                client.execStartCmd("exec").withDetach(false).withTty(false).withStdIn(stdin).exec(output);
                 input.write(text);
                 input.flush();
-                assertTrue("output arrives", output.received.await(10, TimeUnit.SECONDS));
+                assertTrue("no output", output.received.await(10, TimeUnit.SECONDS));
                 assertArrayEquals(text, output.bytes());
-                assertTrue("callback completed", output.awaitCompletion(10, TimeUnit.SECONDS));
+                assertTrue("callback not completed", output.awaitCompletion(10, TimeUnit.SECONDS));
             }
         });
     }
@@ -489,10 +556,10 @@ public class TransportGuardrailTest {
             out.write(FakeDaemon.frame(1, input));
             return false;
         }, (client, daemon) -> {
-            Output output = new Output();
+            Output output = new Output("text".length());
             client.execStartCmd("exec").withDetach(false).withTty(false)
                 .withStdIn(new ByteArrayInputStream("text".getBytes(UTF_8))).exec(output);
-            assertTrue("output arrives", output.received.await(10, TimeUnit.SECONDS));
+            assertTrue("no output", output.received.await(10, TimeUnit.SECONDS));
             assertEquals("text", output.toString());
         });
     }
@@ -515,22 +582,31 @@ public class TransportGuardrailTest {
     private static void waitUntil(String what, BooleanSupplier condition) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (!condition.getAsBoolean()) {
-            assertFalse("Timed out: " + what, System.nanoTime() > deadline);
+            assertFalse("still waiting for " + what, System.nanoTime() > deadline);
             Thread.sleep(10);
         }
     }
 
     private static final class Output extends ResultCallback.Adapter<Frame> {
         private final ByteArrayOutputStream content = new ByteArrayOutputStream();
-        private final CountDownLatch received = new CountDownLatch(1);
+        private final CountDownLatch received;
 
-        @Override
-        public void onNext(Frame frame) {
-            content.write(frame.getPayload(), 0, frame.getPayload().length);
-            received.countDown();
+        /**
+         * @param size after how many bytes the output is complete, it may arrive in pieces
+         */
+        Output(int size) {
+            received = new CountDownLatch(size);
         }
 
-        byte[] bytes() {
+        @Override
+        public synchronized void onNext(Frame frame) {
+            content.write(frame.getPayload(), 0, frame.getPayload().length);
+            for (int i = 0; i < frame.getPayload().length; i++) {
+                received.countDown();
+            }
+        }
+
+        synchronized byte[] bytes() {
             return content.toByteArray();
         }
 

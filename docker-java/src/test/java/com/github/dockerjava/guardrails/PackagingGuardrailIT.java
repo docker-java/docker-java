@@ -1,17 +1,27 @@
 package com.github.dockerjava.guardrails;
 
+import com.github.dockerjava.api.DockerClient;
+import com.github.dockerjava.core.DefaultDockerClientConfig;
+import com.github.dockerjava.core.DockerClientConfig;
+import com.github.dockerjava.core.DockerClientImpl;
 import com.github.dockerjava.junit.category.Integration;
+import com.github.dockerjava.transport.DockerHttpClient;
+import com.github.dockerjava.transport.SSLConfig;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
 import java.io.DataInputStream;
 import java.io.File;
+import java.net.URI;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.Collections;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -38,6 +48,36 @@ public class PackagingGuardrailIT {
             }
         }
         Baseline.assertMatches("zerodep", problems);
+    }
+
+    /**
+     * Classes that got lost or were relocated to the wrong place are only missed at runtime.
+     */
+    @Test
+    public void zerodepWorksOnItsOwn() throws Exception {
+        URL[] urls = {jar("docker-java-transport-zerodep").toURI().toURL()};
+        try (URLClassLoader loader = new URLClassLoader(urls, getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("com.github.dockerjava.zerodep.ZerodepDockerHttpClient$Builder");
+            for (FakeDaemon.Endpoint endpoint : FakeDaemon.Endpoint.values()) {
+                try (FakeDaemon daemon = new FakeDaemon(endpoint, (request, in, out) -> {
+                    FakeDaemon.respond(out, 200, "application/json", "{\"ID\":\"42\"}".getBytes(UTF_8));
+                    return true;
+                })) {
+                    DockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder()
+                        .withDockerHost(daemon.uri().toString())
+                        .withDockerTlsVerify(endpoint == FakeDaemon.Endpoint.TLS)
+                        .withDockerCertPath(Certificates.DIRECTORY.getPath())
+                        .build();
+                    Object builder = type.getConstructor().newInstance();
+                    type.getMethod("dockerHost", URI.class).invoke(builder, config.getDockerHost());
+                    type.getMethod("sslConfig", SSLConfig.class).invoke(builder, config.getSSLConfig());
+                    DockerHttpClient httpClient = (DockerHttpClient) type.getMethod("build").invoke(builder);
+                    try (DockerClient client = DockerClientImpl.getInstance(config, httpClient)) {
+                        assertEquals("42", client.infoCmd().exec().getId());
+                    }
+                }
+            }
+        }
     }
 
     @Test

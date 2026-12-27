@@ -14,6 +14,7 @@ import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.command.DockerCmd;
 import com.github.dockerjava.api.command.InspectContainerResponse;
 import com.github.dockerjava.api.model.Bind;
+import com.github.dockerjava.api.model.Capability;
 import com.github.dockerjava.api.model.DockerObject;
 import com.github.dockerjava.api.model.DockerObjectAccessor;
 import com.github.dockerjava.api.model.ExposedPort;
@@ -122,7 +123,17 @@ public class ModelGuardrailTest {
                 problems.add(where + " is not in the Engine API");
                 continue;
             }
-            for (JsonNode example : examples(propertySchema, 0)) {
+            if (isText(typeOf(property), propertySchema)) {
+                // Jackson would convert the value without complaining.
+                problems.add(where + " is a text, the Engine API sends " + describe(propertySchema));
+            }
+            List<JsonNode> examples = examples(propertySchema, 0);
+            if (isCapability(typeOf(property))) {
+                // Not listed in the Engine API. Docker used to send them without the prefix.
+                examples.add(JSON.arrayNode().add("CHOWN"));
+                examples.add(JSON.arrayNode().add("CAP_CHOWN"));
+            }
+            for (JsonNode example : examples) {
                 if (example.toString().contains(UNKNOWN) && !isEnum(typeOf(property))
                     || example.toString().contains(DATE) && isParsed(typeOf(property))) {
                     continue;
@@ -164,6 +175,23 @@ public class ModelGuardrailTest {
     private static boolean isParsed(JavaType type) {
         return type != null && (type.isContainerType() ? isParsed(type.getContentType())
             : type.getRawClass().getName().startsWith("com.github.dockerjava"));
+    }
+
+    private static boolean isText(JavaType type, Schema schema) {
+        if (type != null && type.isContainerType()) {
+            Schema content = schema.kind() == Kind.ARRAY ? schema.items() : schema.mapValues();
+            return content != null && isText(type.getContentType(), content);
+        }
+        return type != null && type.getRawClass() == String.class
+            && Arrays.asList(Kind.INTEGER, Kind.INTEGER_32, Kind.NUMBER, Kind.BOOLEAN).contains(schema.kind());
+    }
+
+    private static String describe(Schema schema) {
+        return schema.kind() == Kind.ARRAY || schema.kind() == Kind.OBJECT ? "other values" : schema.kind().toString();
+    }
+
+    private static boolean isCapability(JavaType type) {
+        return type != null && type.isContainerType() && type.getContentType().getRawClass() == Capability.class;
     }
 
     private static boolean isEnum(JavaType type) {

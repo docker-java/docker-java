@@ -47,6 +47,19 @@ public class BuildGuardrailTest {
         assertEquals(published, managed);
     }
 
+    @Test
+    public void everyTransportIsChecked() throws Exception {
+        Set<String> transports = new TreeSet<>();
+        for (String module : text(parse(new File("../pom.xml")), "module")) {
+            if (module.startsWith("docker-java-transport-")) {
+                transports.add(module.substring("docker-java-transport-".length()));
+            }
+        }
+        // No transport of its own, and checked by PackagingGuardrailIT because it only exists as a JAR.
+        transports.removeAll(Arrays.asList("tck", "zerodep"));
+        assertEquals("Add new transports to TransportGuardrailTest", transports, new TreeSet<>(TransportGuardrailTest.TRANSPORTS.keySet()));
+    }
+
     private static Document parse(File file) throws Exception {
         return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file);
     }

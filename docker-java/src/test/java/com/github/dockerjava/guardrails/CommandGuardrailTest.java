@@ -57,12 +57,12 @@ public class CommandGuardrailTest {
             Map<String, String> optionByRequest = new HashMap<>();
             for (Method option : Samples.setters(command.type())) {
                 String name = command + "#" + describe(option);
-                String unchanged = send(command, null, null).toString();
+                String unchanged = send(command, null).toString();
                 boolean effective = false;
                 for (Object value : Samples.candidates(option.getGenericParameterTypes()[0])) {
                     String request;
                     try {
-                        request = send(command, option, value).toString();
+                        request = send(command, option, new Object[] {value}).toString();
                     } catch (ChainBrokenException e) {
                         problems.add(name + " does not return the command");
                         effective = true;
@@ -90,6 +90,28 @@ public class CommandGuardrailTest {
         Baseline.assertMatches("command-options", problems);
     }
 
+    @Test
+    public void everyArgumentOfAnOptionChangesTheRequest() {
+        Set<String> problems = new TreeSet<>();
+        for (Commands command : Commands.all()) {
+            for (Method option : Samples.setters(command.type(), true)) {
+                String name = command + "#" + option.getName();
+                Type[] types = option.getGenericParameterTypes();
+                Object[] arguments = Arrays.stream(types).map(type -> Samples.candidates(type).get(0)).toArray();
+                Recorded request = send(command, option, arguments);
+                for (int i = 0; i < types.length; i++) {
+                    Object[] changed = arguments.clone();
+                    changed[i] = types[i] == int.class ? Integer.valueOf((int) arguments[i] + 1)
+                        : types[i] == String.class ? arguments[i] + "-changed" : Samples.candidates(types[i]).get(1);
+                    if (send(command, option, changed).toString().equals(request.toString())) {
+                        problems.add(name + " ignores argument " + (i + 1));
+                    }
+                }
+            }
+        }
+        Baseline.assertMatches("command-option-arguments", problems);
+    }
+
     /**
      * Catches wrong endpoints, misspelled parameters, JSON of the wrong shape and values that are encoded twice.
      */
@@ -97,11 +119,11 @@ public class CommandGuardrailTest {
     public void everyRequestIsPartOfTheEngineApi() throws Exception {
         Set<String> problems = new TreeSet<>();
         for (Commands command : Commands.all()) {
-            check(command, send(command, null, null), problems);
+            check(command, send(command, null), problems);
             for (Method option : Samples.setters(command.type())) {
                 for (Object value : Samples.candidates(option.getGenericParameterTypes()[0])) {
                     try {
-                        check(command, send(command, option, value), problems);
+                        check(command, send(command, option, new Object[] {value}), problems);
                     } catch (RuntimeException e) {
                         // Reported by everyOptionChangesTheRequestInItsOwnWay.
                     }
@@ -259,6 +281,8 @@ public class CommandGuardrailTest {
         for (Commands command : Commands.all()) {
             for (String progress : Arrays.asList(
                 "{\"status\":\"something new\"}",
+                "{\"status\":\"Already exists\"}",
+                "{\"status\":\"image: this image was pulled from a legacy registry.\"}",
                 "{\"status\":\"Already exists\"}\r\n\r\n{}\r\n{\"status\":\"Download complete\"}\r\n",
                 "{\"status\":\"something new\",\"progressDetail\":{\"current\":5000000000,\"total\":5000000000,\"new\":[]},\"new\":{}}",
                 "")) {
@@ -304,7 +328,10 @@ public class CommandGuardrailTest {
         try {
             if (instance instanceof AsyncDockerCmd) {
                 ResultCallbackTemplate<?, ?> callback = ((AsyncDockerCmd<?, ?>) instance).start();
-                if (!callback.awaitCompletion(10, TimeUnit.SECONDS) || atOnce) {
+                if (!callback.awaitCompletion(10, TimeUnit.SECONDS)) {
+                    throw new AssertionError(command + " never completes");
+                }
+                if (atOnce) {
                     return false;
                 }
                 // Such as awaitImageId and awaitStatusCode.
@@ -383,10 +410,10 @@ public class CommandGuardrailTest {
         return EngineApi.get().findOperation(request.method, request.path.replaceFirst("^/v[0-9.]+", ""));
     }
 
-    private static Recorded send(Commands command, Method option, Object value) {
+    private static Recorded send(Commands command, Method option, Object... arguments) {
         RecordingDockerHttpClient httpClient = new RecordingDockerHttpClient(200, "{}");
         DockerCmd<?> instance = command.create(httpClient);
-        if (option != null && Commands.invoke(option, instance, value) != instance) {
+        if (option != null && Commands.invoke(option, instance, arguments) != instance) {
             throw new ChainBrokenException();
         }
         return Commands.send(instance, httpClient);

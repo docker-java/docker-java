@@ -1,10 +1,10 @@
-httpclient5 over tcp
-httpclient5 over tls
-httpclient5 over unix
-jersey over tcp
-jersey over tls
-jersey over unix
-okhttp over tcp
-okhttp over tls
-okhttp over unix
-netty over tls
+httpclient5 over tcp: no output
+httpclient5 over tls: no output
+httpclient5 over unix: no output
+jersey over tcp: no output
+jersey over tls: no output
+jersey over unix: no output
+okhttp over tcp: no output
+okhttp over tls: no output
+okhttp over unix: no output
+netty over tls: no output

@@ -1,6 +1,7 @@
 package com.github.dockerjava.guardrails;
 
 import com.github.dockerjava.api.command.BuildImageCmd;
+import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.cmd.CmdIT;
 import com.github.dockerjava.core.DefaultDockerClientConfig;
 import org.apache.commons.io.FileUtils;
@@ -43,11 +44,19 @@ public class RealDockerGuardrailIT extends CmdIT {
                 continue;
             }
             for (boolean value : new boolean[] {true, false}) {
-                BuildImageCmd command = dockerRule.getClient().buildImageCmd(directory)
-                    .withTags(Collections.singleton("guardrails/" + UUID.randomUUID()));
+                String tag = "guardrails/" + UUID.randomUUID();
+                BuildImageCmd command = dockerRule.getClient().buildImageCmd(directory).withTags(Collections.singleton(tag));
                 Commands.invoke(option, command, value);
-                String imageId = command.start().awaitImageId(1, TimeUnit.MINUTES);
-                assertNotNull(option + " " + value, dockerRule.getClient().inspectImageCmd(imageId).exec().getId());
+                try {
+                    String imageId = command.start().awaitImageId(1, TimeUnit.MINUTES);
+                    assertNotNull(option + " " + value, dockerRule.getClient().inspectImageCmd(imageId).exec().getId());
+                } finally {
+                    try {
+                        dockerRule.getClient().removeImageCmd(tag).withForce(true).exec();
+                    } catch (NotFoundException e) {
+                        // The build failed.
+                    }
+                }
             }
         }
     }
