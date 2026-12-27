@@ -19,6 +19,8 @@ import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -65,11 +67,13 @@ final class FakeDaemon implements Closeable {
     FakeDaemon(Endpoint endpoint, Handler handler) throws IOException {
         this.handler = handler;
         if (endpoint == Endpoint.UNIX) {
-            File directory = Files.createTempDirectory("daemon").toFile();
+            // The path of a socket has to be short, and Jersey does not support special characters in it.
+            Path parent = Files.isDirectory(Paths.get("/tmp")) ? Paths.get("/tmp") : Paths.get(System.getProperty("java.io.tmpdir"));
+            File directory = Files.createTempDirectory(parent, "daemon").toFile();
             File file = new File(directory, "d.sock");
             server = AFUNIXServerSocket.newInstance();
             server.bind(new AFUNIXSocketAddress(file), 50);
-            uri = URI.create("unix://" + file.getPath());
+            uri = URI.create("unix://" + file.toURI().getRawPath());
             file.deleteOnExit();
             directory.deleteOnExit();
         } else {

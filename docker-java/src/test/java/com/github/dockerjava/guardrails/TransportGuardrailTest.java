@@ -35,6 +35,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Queue;
@@ -109,7 +110,7 @@ public class TransportGuardrailTest {
         try {
             for (Endpoint endpoint : Endpoint.values()) {
                 TRANSPORTS.forEach((transport, factory) -> {
-                    String description = transport + " over " + endpoint.name().toLowerCase();
+                    String description = transport + " over " + endpoint.name().toLowerCase(Locale.ROOT);
                     results.put(description, executor.submit(() -> {
                         run(factory, endpoint, handler, scenario, resources, patience("transport-" + name, description));
                         return null;
@@ -511,7 +512,7 @@ public class TransportGuardrailTest {
             assertEquals("first", output.toString());
             output.close();
             waitUntil(daemon, "connection closed", () -> daemon.openConnections() == 0);
-            assertTrue("callback not completed", output.awaitCompletion(daemon.patience, TimeUnit.SECONDS));
+            assertTrue("transport does not finish", output.ended.await(daemon.patience, TimeUnit.SECONDS));
         });
     }
 
@@ -627,6 +628,9 @@ public class TransportGuardrailTest {
         private final ByteArrayOutputStream content = new ByteArrayOutputStream();
         private final CountDownLatch received;
 
+        /** The transport is done with the request. {@link #awaitCompletion()} also ends when a test closes the callback. */
+        private final CountDownLatch ended = new CountDownLatch(1);
+
         /**
          * @param size after how many bytes the output is complete, it may arrive in pieces
          */
@@ -640,6 +644,18 @@ public class TransportGuardrailTest {
             for (int i = 0; i < frame.getPayload().length; i++) {
                 received.countDown();
             }
+        }
+
+        @Override
+        public void onComplete() {
+            super.onComplete();
+            ended.countDown();
+        }
+
+        @Override
+        public void onError(Throwable throwable) {
+            super.onError(throwable);
+            ended.countDown();
         }
 
         synchronized byte[] bytes() {

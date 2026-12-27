@@ -101,7 +101,7 @@ public class ZerodepGuardrailIT {
             }
             String artifact = dependency.getElementsByTagName("artifactId").item(0).getTextContent();
             String entry = Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
-                .filter(it -> it.matches(".*/" + artifact + "(-[0-9][^/]*\\.jar|/target/classes/?)"))
+                .filter(it -> it.replace(File.separatorChar, '/').matches(".*/" + artifact + "(-[0-9][^/]*\\.jar|/target/classes/?)"))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError(artifact + " is not on the class path"));
             classPath.add(new File(entry).toURI().toURL());
