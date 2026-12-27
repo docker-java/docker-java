@@ -11,5 +11,5 @@ NamedResourceSpec cannot be written and read
 PortBinding cannot be written and read
 Ports.Binding cannot be written and read
 Repository cannot be written and read
-Ulimit cannot be written and read
 VolumeBind cannot be written and read
+empty Ulimit cannot be written and read

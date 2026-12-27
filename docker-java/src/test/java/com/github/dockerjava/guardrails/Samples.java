@@ -147,7 +147,7 @@ final class Samples {
             try {
                 Object[] arguments = Arrays.stream(constructor.getGenericParameterTypes()).map(it -> first(it, depth)).toArray();
                 Object bean = constructor.newInstance(arguments);
-                if (arguments.length == 0) {
+                if (arguments.length == 0 && !setters(type).isEmpty()) {
                     result.add(fill(constructor.newInstance(), depth));
                 }
                 result.add(bean);

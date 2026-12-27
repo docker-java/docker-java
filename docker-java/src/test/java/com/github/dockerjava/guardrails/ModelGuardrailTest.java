@@ -1,6 +1,7 @@
 package com.github.dockerjava.guardrails;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.core.Version;
 import com.fasterxml.jackson.databind.BeanDescription;
@@ -43,8 +44,12 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -149,6 +154,7 @@ public class ModelGuardrailTest {
                 examples.add(JSON.arrayNode().add("CHOWN"));
                 examples.add(JSON.arrayNode().add("CAP_CHOWN"));
             }
+            examples.addAll(textForms(typeOf(property), propertySchema));
             for (JsonNode example : examples) {
                 if (example.toString().contains(UNKNOWN) && !isEnum(typeOf(property))
                     || example.toString().contains(DATE) && isParsed(typeOf(property))) {
@@ -190,6 +196,23 @@ public class ModelGuardrailTest {
     private static boolean isParsed(JavaType type) {
         return type != null && (type.isContainerType() ? isParsed(type.getContentType())
             : type.getRawClass().getName().startsWith("com.github.dockerjava"));
+    }
+
+    /**
+     * @return what our own class makes of itself, where the Engine API only says that it is a text
+     */
+    private static List<JsonNode> textForms(JavaType type, Schema schema) {
+        if (type == null || type.isContainerType() || schema.kind() != Kind.STRING || isEnum(type) || !isParsed(type)) {
+            return Collections.emptyList();
+        }
+        List<JsonNode> forms = Samples.candidates(type.getRawClass()).stream()
+            .map(it -> (JsonNode) MAPPER.valueToTree(it))
+            .filter(JsonNode::isTextual)
+            .collect(Collectors.toList());
+        if (forms.isEmpty()) {
+            throw new IllegalStateException("Don't know a text for " + type + ", please teach ModelGuardrailTest");
+        }
+        return forms;
     }
 
     private static boolean isText(JavaType type, Schema schema) {
@@ -389,7 +412,9 @@ public class ModelGuardrailTest {
                     problems.add(name(type) + "#" + setter.getName() + " does not return the object itself");
                 }
                 Object stored = Commands.invoke(getter, model);
-                if (!Arrays.deepEquals(new Object[] {value}, new Object[] {stored})) {
+                boolean encodes = type == SecretSpec.class && setter.getName().equals("withData");
+                Object expected = encodes ? Base64.getEncoder().encodeToString(((String) value).getBytes(StandardCharsets.UTF_8)) : value;
+                if (!Arrays.deepEquals(new Object[] {expected}, new Object[] {stored})) {
                     problems.add(name(type) + "#" + setter.getName() + " does not change " + getter.getName() + "()");
                 }
             }
@@ -402,25 +427,42 @@ public class ModelGuardrailTest {
      */
     @Test
     public void modelsSurviveARoundTrip() {
+        // They would bring back what the properties have lost.
+        ObjectMapper withoutRawValues = MAPPER.copy().addMixIn(DockerObject.class, WithoutRawValues.class);
         Set<String> problems = new TreeSet<>();
         for (Class<?> type : apiClasses()) {
             if (!DockerObject.class.isAssignableFrom(type) && !Serializable.class.isAssignableFrom(type) || type.isInterface()
                 || Throwable.class.isAssignableFrom(type) || Modifier.isAbstract(type.getModifiers())) {
                 continue;
             }
-            for (Object model : Samples.candidates(type)) {
+            List<Object> models = Samples.candidates(type);
+            for (int i = 0; i < models.size(); i++) {
+                // The last one comes from the constructor with the fewest parameters.
+                String name = (i == models.size() - 1 && hasDefaultConstructor(type) ? "empty " : "") + name(type);
                 try {
-                    JsonNode written = MAPPER.readTree(MAPPER.writeValueAsString(model));
-                    JsonNode again = MAPPER.readTree(MAPPER.writeValueAsString(MAPPER.readValue(written.toString(), type)));
-                    if (!written.equals(again)) {
-                        problems.add(name(type) + " changes when it is written and read");
+                    JsonNode written = MAPPER.readTree(withoutRawValues.writeValueAsString(models.get(i)));
+                    Object read = withoutRawValues.readValue(written.toString(), type);
+                    if (!written.equals(MAPPER.readTree(withoutRawValues.writeValueAsString(read)))) {
+                        problems.add(name + " changes when it is written and read");
                     }
                 } catch (IOException | RuntimeException e) {
-                    problems.add(name(type) + " cannot be written and read");
+                    problems.add(name + " cannot be written and read");
                 }
             }
         }
         Baseline.assertMatches("round-trip", problems);
+    }
+
+    private abstract static class WithoutRawValues {
+        @JsonIgnore
+        HashMap<String, Object> rawValues;
+
+        @JsonIgnore
+        abstract Map<String, Object> getRawValues();
+    }
+
+    private static boolean hasDefaultConstructor(Class<?> type) {
+        return Arrays.stream(type.getConstructors()).anyMatch(it -> it.getParameterCount() == 0);
     }
 
     /**
