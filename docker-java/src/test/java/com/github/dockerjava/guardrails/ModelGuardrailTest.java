@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.command.DockerCmd;
 import com.github.dockerjava.api.command.InspectContainerResponse;
+import com.github.dockerjava.api.model.AccessMode;
 import com.github.dockerjava.api.model.Bind;
 import com.github.dockerjava.api.model.Capability;
 import com.github.dockerjava.api.model.DockerObject;
@@ -23,10 +24,15 @@ import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.Link;
 import com.github.dockerjava.api.model.Ports;
 import com.github.dockerjava.api.model.RestartPolicy;
+import com.github.dockerjava.api.model.SecretSpec;
+import com.github.dockerjava.api.model.SwarmJoinTokens;
+import com.github.dockerjava.api.model.VolumeRW;
 import com.github.dockerjava.api.model.VolumesFrom;
+import com.github.dockerjava.api.model.VolumesRW;
 import com.github.dockerjava.core.DockerClientConfig;
 import com.github.dockerjava.guardrails.EngineApi.Kind;
 import com.github.dockerjava.guardrails.EngineApi.Schema;
+import com.google.common.primitives.Primitives;
 import com.google.common.reflect.ClassPath;
 import org.junit.Test;
 
@@ -36,6 +42,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -47,6 +54,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assume.assumeTrue;
 
 /**
@@ -131,6 +139,10 @@ public class ModelGuardrailTest {
                 // Jackson would convert the value without complaining.
                 problems.add(where + " is a text, the Engine API sends " + describe(propertySchema));
             }
+            if (isWhole(typeOf(property), propertySchema)) {
+                // Jackson would cut off the decimal places without complaining.
+                problems.add(where + " is a whole number, the Engine API sends others too");
+            }
             List<JsonNode> examples = examples(propertySchema, 0);
             if (isCapability(typeOf(property))) {
                 // Not listed in the Engine API. Docker used to send them without the prefix.
@@ -187,6 +199,16 @@ public class ModelGuardrailTest {
         }
         return type != null && type.getRawClass() == String.class
             && Arrays.asList(Kind.INTEGER, Kind.INTEGER_32, Kind.NUMBER, Kind.BOOLEAN).contains(schema.kind());
+    }
+
+    private static boolean isWhole(JavaType type, Schema schema) {
+        if (type != null && type.isContainerType()) {
+            Schema content = schema.kind() == Kind.ARRAY ? schema.items() : schema.mapValues();
+            return content != null && isWhole(type.getContentType(), content);
+        }
+        return type != null && schema.kind() == Kind.NUMBER
+            && Arrays.asList(Integer.class, Long.class, Short.class, Byte.class, BigInteger.class)
+                .contains(Primitives.wrap(type.getRawClass()));
     }
 
     private static String describe(Schema schema) {
@@ -402,6 +424,20 @@ public class ModelGuardrailTest {
     }
 
     /**
+     * Samples are writable, and the Engine API no longer describes what old daemons send here.
+     */
+    @Test
+    public void volumesKnowWhetherTheyAreWritable() throws IOException {
+        for (AccessMode mode : AccessMode.values()) {
+            String json = "{\"/data\":" + mode.toBoolean() + "}";
+            assertEquals(mode, MAPPER.readValue(json, VolumeRW.class).getAccessMode());
+            assertEquals(mode, MAPPER.readValue(json, VolumesRW.class).getVolumesRW()[0].getAccessMode());
+            assertEquals(json, MAPPER.writeValueAsString(MAPPER.readValue(json, VolumeRW.class)));
+            assertEquals(json, MAPPER.writeValueAsString(MAPPER.readValue(json, VolumesRW.class)));
+        }
+    }
+
+    /**
      * Docker knows short forms for these, on the command line and in its answers.
      */
     @Test
@@ -466,7 +502,9 @@ public class ModelGuardrailTest {
         Set<String> problems = new TreeSet<>();
         for (Class<?> type : modelClasses()) {
             for (Field field : type.getDeclaredFields()) {
-                if (field.getType() == String.class && field.getName().matches("(?i).*(password|secret|token|^auth$).*")
+                boolean secret = field.getName().matches("(?i).*(password|secret|token).*|auth")
+                    || type == SwarmJoinTokens.class || type == SecretSpec.class && field.getName().equals("data");
+                if (secret && field.getType() == String.class
                     && !Modifier.isStatic(field.getModifiers())) {
                     Object model = newModel(type);
                     field.setAccessible(true);
@@ -501,7 +539,7 @@ public class ModelGuardrailTest {
 
     private static Method getter(Class<?> type, String property, Class<?> returnType) {
         for (Method method : type.getMethods()) {
-            if (method.getParameterCount() == 0 && method.getReturnType() == returnType && !method.isBridge()
+            if (method.getParameterCount() == 0 && Primitives.wrap(method.getReturnType()) == Primitives.wrap(returnType) && !method.isBridge()
                 && method.getName().matches("(?i)(get|is|has)?" + Pattern.quote(property))) {
                 return method;
             }
