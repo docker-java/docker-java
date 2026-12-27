@@ -65,6 +65,10 @@
 		<slf4j-api.version>1.7.30</slf4j-api.version>
 
 		<bouncycastle.version>1.87</bouncycastle.version>
+		<!-- CI also builds with old versions of these, because our users often have them -->
+		<jackson.version>2.23.1</jackson.version>
+		<jackson-annotations.version>2.23</jackson-annotations.version>
+		<httpclient5.version>5.6.5</httpclient5.version>
 		<junixsocket.version>2.10.1</junixsocket.version>
 		<guava.version>33.8.0-jre</guava.version> <!-- todo remove from project -->
 
@@ -248,7 +252,8 @@
 							<dependency>
 								<groupId>com.github.docker-java</groupId>
 								<artifactId>${project.artifactId}</artifactId>
-								<version>3.3.4</version>
+								<!-- The latest release. Without a version the plugin looks below ours, which is 0, and compares nothing. -->
+								<version>RELEASE</version>
 								<type>jar</type>
 							</dependency>
 						</oldVersion>
@@ -309,6 +314,10 @@
 			<plugin>
 				<groupId>org.sonatype.central</groupId>
 				<artifactId>central-publishing-maven-plugin</artifactId></plugin>
+			<plugin>
+				<groupId>com.github.siom79.japicmp</groupId>
+				<artifactId>japicmp-maven-plugin</artifactId>
+			</plugin>
 		</plugins>
 	</build>
 

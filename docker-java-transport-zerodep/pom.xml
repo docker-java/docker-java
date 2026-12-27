@@ -33,8 +33,12 @@
 				<groupId>com.github.siom79.japicmp</groupId>
 				<artifactId>japicmp-maven-plugin</artifactId>
 				<configuration>
-					<!-- TODO remove once this module is released -->
-					<skip>true</skip>
+					<parameter>
+						<excludes>
+							<exclude>com.github.dockerjava.zerodep.shaded</exclude>
+						</excludes>
+						<ignoreMissingClasses>true</ignoreMissingClasses>
+					</parameter>
 				</configuration>
 			</plugin>
 
