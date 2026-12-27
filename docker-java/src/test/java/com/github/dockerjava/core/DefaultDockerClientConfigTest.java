@@ -236,6 +236,14 @@ public class DefaultDockerClientConfigTest {
                 new LocalDirectorySSLConfig(dockerCertPath()));
     }
 
+    @Test
+    public void authConfigurationsContainTheConfiguredCredentials() {
+        DefaultDockerClientConfig config = new DefaultDockerClientConfig(URI.create("tcp://foo"), new DockerConfigFile(), "dockerConfig",
+            "apiVersion", "https://registry.example.com", "user", "password", null, null);
+
+        assertThat(config.getAuthConfigurations().getConfigs().get("https://registry.example.com").getPassword(), is("password"));
+    }
+
     @Test()
     public void testAnyHostScheme() {
         URI dockerHost = URI.create("a" + UUID.randomUUID().toString().replace("-", "") + "://foo");

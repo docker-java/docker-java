@@ -307,7 +307,13 @@ public class DefaultDockerClientConfig implements Serializable, DockerClientConf
 
     @Override
     public AuthConfigurations getAuthConfigurations() {
-        return getDockerConfig().getAuthConfigurations();
+        AuthConfigurations authConfigurations = getDockerConfig().getAuthConfigurations();
+        AuthConfig authConfig = getAuthConfig();
+        if (authConfig != null) {
+            // wins over the entry for the same registry in the config file, like in effectiveAuthConfig
+            authConfigurations.addConfig(authConfig);
+        }
+        return authConfigurations;
     }
 
     @Override
