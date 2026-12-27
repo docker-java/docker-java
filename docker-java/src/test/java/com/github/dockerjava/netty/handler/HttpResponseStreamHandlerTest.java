@@ -92,6 +92,11 @@ public class HttpResponseStreamHandlerTest {
         }
     }
 
+    @Test(expected = IndexOutOfBoundsException.class)
+    public void testReadNothingBehindTheArray() throws Exception {
+        new HttpResponseInputStream().read(new byte[1], 2, 0);
+    }
+
     @Test
     public void testCloseResponseStreamOnWrite() throws Exception {
         final HttpResponseInputStream inputStream = new HttpResponseInputStream();
