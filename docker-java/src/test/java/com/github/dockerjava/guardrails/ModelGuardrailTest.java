@@ -1,13 +1,14 @@
 package com.github.dockerjava.guardrails;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.core.Version;
 import com.fasterxml.jackson.databind.BeanDescription;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.cfg.PackageVersion;
 import com.fasterxml.jackson.databind.introspect.BeanPropertyDefinition;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -49,7 +50,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -445,8 +445,10 @@ public class ModelGuardrailTest {
      */
     @Test
     public void modelsSurviveARoundTrip() {
-        // They would bring back what the properties have lost.
-        ObjectMapper withoutRawValues = MAPPER.copy().addMixIn(DockerObject.class, WithoutRawValues.class);
+        // MAPPER also keeps what it has read as raw values, which would bring back what the properties have lost.
+        ObjectMapper withoutRawValues = new ObjectMapper()
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
         Set<String> problems = new TreeSet<>();
         for (Class<?> type : apiClasses()) {
             if (!DockerObject.class.isAssignableFrom(type) && !Serializable.class.isAssignableFrom(type) || type.isInterface()
@@ -469,14 +471,6 @@ public class ModelGuardrailTest {
             }
         }
         Baseline.assertMatches("round-trip", problems);
-    }
-
-    private abstract static class WithoutRawValues {
-        @JsonIgnore
-        HashMap<String, Object> rawValues;
-
-        @JsonIgnore
-        abstract Map<String, Object> getRawValues();
     }
 
     private static boolean hasDefaultConstructor(Class<?> type) {
