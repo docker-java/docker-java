@@ -9,18 +9,23 @@ import com.github.dockerjava.transport.DockerHttpClient;
 import com.github.dockerjava.transport.SSLConfig;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
-import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.DataInputStream;
 import java.io.File;
 import java.net.URI;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.security.CodeSource;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import javax.xml.parsers.DocumentBuilderFactory;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
@@ -57,7 +62,7 @@ public class PackagingGuardrailIT {
     @Test
     public void zerodepWorksOnItsOwn() throws Exception {
         URL[] urls = {jar("docker-java-transport-zerodep").toURI().toURL()};
-        try (URLClassLoader loader = new URLClassLoader(urls, getClass().getClassLoader())) {
+        try (URLClassLoader loader = new URLClassLoader(urls, new DeclaredDependencies())) {
             Class<?> type = loader.loadClass("com.github.dockerjava.zerodep.ZerodepDockerHttpClient$Builder");
             for (FakeDaemon.Endpoint endpoint : FakeDaemon.Endpoint.values()) {
                 try (FakeDaemon daemon = new FakeDaemon(endpoint, (request, in, out) -> {
@@ -123,6 +128,37 @@ public class PackagingGuardrailIT {
             }
         }
         Baseline.assertMatches("compatibility", problems);
+    }
+
+    /**
+     * Has only those classes of our class path that users of zerodep get as well, because its POM names them.
+     */
+    private static final class DeclaredDependencies extends ClassLoader {
+
+        private final Set<String> artifacts = new HashSet<>();
+
+        DeclaredDependencies() throws Exception {
+            super(PackagingGuardrailIT.class.getClassLoader());
+            Document pom = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(new File("../docker-java-transport-zerodep/dependency-reduced-pom.xml"));
+            NodeList dependencies = pom.getElementsByTagName("dependency");
+            for (int i = 0; i < dependencies.getLength(); i++) {
+                artifacts.add(((Element) dependencies.item(i)).getElementsByTagName("artifactId").item(0).getTextContent());
+            }
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            Class<?> type = super.loadClass(name, resolve);
+            CodeSource source = type.getProtectionDomain().getCodeSource();
+            String path = source == null || source.getLocation() == null ? null : source.getLocation().getPath();
+            // Classes of the JDK have no path, or one outside of the class path.
+            if (path == null || type.getClassLoader() != getParent()
+                || artifacts.stream().anyMatch(it -> path.matches(".*/" + it + "(-[0-9][^/]*\\.jar|/target/classes/)"))) {
+                return type;
+            }
+            throw new ClassNotFoundException(name + " is in " + path + ", which zerodep does not declare");
+        }
     }
 
     private static File jar(String module) {

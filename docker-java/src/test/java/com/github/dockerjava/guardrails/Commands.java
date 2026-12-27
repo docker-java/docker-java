@@ -3,6 +3,7 @@ package com.github.dockerjava.guardrails;
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.command.AsyncDockerCmd;
+import com.github.dockerjava.api.command.BuildImageCmd;
 import com.github.dockerjava.api.command.ConnectToNetworkCmd;
 import com.github.dockerjava.api.command.CopyArchiveToContainerCmd;
 import com.github.dockerjava.api.command.CreateConfigCmd;
@@ -25,6 +26,7 @@ import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.Identifier;
 import com.github.dockerjava.core.DefaultDockerClientConfig;
 import com.github.dockerjava.core.DockerClientImpl;
+import org.apache.commons.io.IOUtils;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -187,7 +189,25 @@ final class Commands {
         );
         // A stream can only be read once.
         Object[] fresh = Arrays.stream(arguments).map(it -> it instanceof InputStream ? Samples.of(InputStream.class) : it).toArray();
-        return (DockerCmd<?>) invoke(factory, client, fresh);
+        DockerCmd<?> command = (DockerCmd<?>) invoke(factory, client, fresh);
+        if (command instanceof BuildImageCmd) {
+            keepInMemory((BuildImageCmd) command);
+        }
+        return command;
+    }
+
+    /**
+     * Otherwise the archive stays open whenever a test does not send the command.
+     */
+    private static void keepInMemory(BuildImageCmd command) {
+        if (command.getTarInputStream() == null) {
+            return;
+        }
+        try (InputStream archive = command.getTarInputStream()) {
+            command.withTarInputStream(new ByteArrayInputStream(IOUtils.toByteArray(archive)));
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /**
