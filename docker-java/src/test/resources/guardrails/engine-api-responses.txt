@@ -1,0 +1,141 @@
+BindOptions.Propagation cannot hold values that Docker may add later
+BlkioWeightDevice.Weight cannot hold a 64-bit integer
+ContainerConfig.AttachStderr is not in the Engine API
+ContainerConfig.AttachStdin is not in the Engine API
+ContainerConfig.AttachStdout is not in the Engine API
+ContainerConfig.Domainname is not in the Engine API
+ContainerConfig.Hostname is not in the Engine API
+ContainerConfig.Image is not in the Engine API
+ContainerConfig.MacAddress is not in the Engine API
+ContainerConfig.NetworkDisabled is not in the Engine API
+ContainerConfig.OpenStdin is not in the Engine API
+ContainerConfig.PortSpecs is not in the Engine API
+ContainerConfig.StdinOnce is not in the Engine API
+ContainerConfig.Tty is not in the Engine API
+ContainerNetwork.GlobalIPv6PrefixLen cannot hold a 64-bit integer
+ContainerNetwork.IPPrefixLen cannot hold a 64-bit integer
+ContainerSpec.Duration is not in the Engine API
+ContainerSpec.Groups cannot hold ["2024-01-02T03:04:05Z"]
+ContainerSpec.Groups cannot hold []
+CreateConfigResponse.ID is not in the Engine API
+CreateNetworkResponse.Warnings is not in the Engine API
+CreateSecretResponse.ID is not in the Engine API
+DeviceRequest.Count cannot hold a 64-bit integer
+EndpointSpec.Mode cannot hold values that Docker may add later
+Event.from is not in the Engine API
+Event.id is not in the Engine API
+Event.node is not in the Engine API
+Event.status is not in the Engine API
+ExternalCA.Protocol cannot hold values that Docker may add later
+HealthCheck.Retries cannot hold a 64-bit integer
+HealthState.FailingStreak cannot hold a 64-bit integer
+HostConfig.BlkioWeight cannot hold a 64-bit integer
+HostConfig.CapAdd cannot hold values that Docker may add later
+HostConfig.CapDrop cannot hold values that Docker may add later
+HostConfig.ConsoleSize cannot hold [2147483648]
+HostConfig.CpuShares cannot hold a 64-bit integer
+HostConfig.DiskQuota is not in the Engine API
+HostConfig.KernelMemory is not in the Engine API
+HostConfig.LxcConf is not in the Engine API
+HostConfig.OomScoreAdj cannot hold a 64-bit integer
+HostConfig.Ulimits cannot hold [{}]
+Image.Containers cannot hold a 64-bit integer
+Image.VirtualSize is not in the Engine API
+Info.BridgeNfIp6tables is not in the Engine API
+Info.BridgeNfIptables is not in the Engine API
+Info.ClusterAdvertise is not in the Engine API
+Info.ClusterStore is not in the Engine API
+Info.Containers cannot hold a 64-bit integer
+Info.ContainersPaused cannot hold a 64-bit integer
+Info.ContainersRunning cannot hold a 64-bit integer
+Info.ContainersStopped cannot hold a 64-bit integer
+Info.DiscoveryBackend is not in the Engine API
+Info.ExecutionDriver is not in the Engine API
+Info.Images cannot hold a 64-bit integer
+Info.InitPath is not in the Engine API
+Info.InitSha1 is not in the Engine API
+Info.NCPU cannot hold a 64-bit integer
+Info.NEventsListener cannot hold a 64-bit integer
+Info.NFd cannot hold a 64-bit integer
+Info.NGoroutines cannot hold a 64-bit integer
+Info.OomScoreAdj is not in the Engine API
+Info.Sockets is not in the Engine API
+Info.SystemStatus is not in the Engine API
+InspectContainerResponse.ExecDriver is not in the Engine API
+InspectContainerResponse.Node is not in the Engine API
+InspectContainerResponse.RestartCount cannot hold a 64-bit integer
+InspectContainerResponse.Volumes is not in the Engine API
+InspectContainerResponse.VolumesRW is not in the Engine API
+InspectExecResponse.Container is not in the Engine API
+InspectImageResponse.Container is not in the Engine API
+InspectImageResponse.ContainerConfig is not in the Engine API
+InspectImageResponse.DockerVersion is not in the Engine API
+InspectImageResponse.Parent is not in the Engine API
+InspectImageResponse.VirtualSize is not in the Engine API
+Mount.Type cannot hold "cluster"
+Mount.Type cannot hold values that Docker may add later
+Network.Containers is not in the Engine API
+Network.Ipam.Config.NetworkID is not in the Engine API
+NetworkSettings.Bridge is not in the Engine API
+NetworkSettings.EndpointID is not in the Engine API
+NetworkSettings.Gateway is not in the Engine API
+NetworkSettings.GlobalIPv6Address is not in the Engine API
+NetworkSettings.GlobalIPv6PrefixLen is not in the Engine API
+NetworkSettings.HairpinMode is not in the Engine API
+NetworkSettings.IPAddress is not in the Engine API
+NetworkSettings.IPPrefixLen is not in the Engine API
+NetworkSettings.IPv6Gateway is not in the Engine API
+NetworkSettings.LinkLocalIPv6Address is not in the Engine API
+NetworkSettings.LinkLocalIPv6PrefixLen is not in the Engine API
+NetworkSettings.MacAddress is not in the Engine API
+NetworkSettings.PortMapping is not in the Engine API
+NetworkSettings.SecondaryIPAddresses is not in the Engine API
+NetworkSettings.SecondaryIPv6Addresses is not in the Engine API
+PortConfig.Protocol cannot hold values that Docker may add later
+PortConfig.PublishMode cannot hold values that Docker may add later
+PortConfig.PublishedPort cannot hold a 64-bit integer
+PortConfig.TargetPort cannot hold a 64-bit integer
+PruneResponse.SpaceReclaimed is not in the Engine API
+RestartPolicy.MaximumRetryCount cannot hold a 64-bit integer
+SearchItem.is_trusted is not in the Engine API
+SearchItem.star_count cannot hold a 64-bit integer
+ServicePlacement.MaxReplicas cannot hold a 64-bit integer
+ServiceRestartPolicy.Condition cannot hold values that Docker may add later
+ServiceSpec.EndpointSpec is not in the Engine API
+ServiceSpec.Mode is not in the Engine API
+ServiceSpec.Networks is not in the Engine API
+ServiceSpec.RollbackConfig is not in the Engine API
+ServiceSpec.TaskTemplate is not in the Engine API
+ServiceSpec.UpdateConfig is not in the Engine API
+ServiceUpdateStatus.State cannot hold values that Docker may add later
+Statistics.network is not in the Engine API
+SwarmInfo.ClusterInfo is not in the Engine API
+SwarmInfo.Managers cannot hold a 64-bit integer
+SwarmInfo.Nodes cannot hold a 64-bit integer
+SwarmNodeManagerStatus.Reachability cannot hold values that Docker may add later
+SwarmNodeSpec.Availability cannot hold values that Docker may add later
+SwarmNodeSpec.Role cannot hold values that Docker may add later
+SwarmNodeStatus.State cannot hold values that Docker may add later
+SwarmOrchestration.TaskHistoryRetentionLimit cannot hold a 64-bit integer
+SwarmRaftConfig.ElectionTick cannot hold a 64-bit integer
+SwarmRaftConfig.HeartbeatTick cannot hold a 64-bit integer
+Task.AssignedGenericResources cannot hold [{}]
+Task.DesiredState cannot hold values that Docker may add later
+Task.Slot cannot hold a 64-bit integer
+TaskSpec.ForceUpdate cannot hold a 64-bit integer
+TaskStatus.State cannot hold values that Docker may add later
+TmpfsOptions.Mode cannot hold a 64-bit integer
+Ulimit.Name cannot hold null
+UpdateConfig.FailureAction cannot hold values that Docker may add later
+UpdateConfig.Order cannot hold values that Docker may add later
+UpdateContainerResponse.aux is not in the Engine API
+UpdateContainerResponse.error is not in the Engine API
+UpdateContainerResponse.errorDetail is not in the Engine API
+UpdateContainerResponse.from is not in the Engine API
+UpdateContainerResponse.id is not in the Engine API
+UpdateContainerResponse.progress is not in the Engine API
+UpdateContainerResponse.progressDetail is not in the Engine API
+UpdateContainerResponse.status is not in the Engine API
+UpdateContainerResponse.stream is not in the Engine API
+UpdateContainerResponse.time is not in the Engine API
+WaitResponse.StatusCode cannot hold a 64-bit integer

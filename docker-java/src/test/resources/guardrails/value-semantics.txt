@@ -1,0 +1,3 @@
+ErrorResponse does not implement equals
+ErrorResponse does not implement hashCode
+ErrorResponse does not implement toString

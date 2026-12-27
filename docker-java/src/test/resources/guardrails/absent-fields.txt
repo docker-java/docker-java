@@ -1,0 +1,5 @@
+RestartPolicy#toString() fails when fields are absent
+Ulimit cannot be read from {"Hard":null}
+Ulimit cannot be read from {"Name":null}
+Ulimit cannot be read from {"Soft":null}
+Ulimit cannot be read from {}
