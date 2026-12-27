@@ -22,7 +22,6 @@ import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.SerializationException;
 import org.apache.commons.lang3.SerializationUtils;
-import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -68,13 +67,13 @@ public class InputGuardrailTest {
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
-    @Before
-    public void needsPosixFiles() {
-        assumeTrue("Needs symbolic links and file permissions", File.separatorChar == '/');
+    private static void needsPosixFiles() {
+        assumeTrue("Needs symbolic links, permissions and file names that Windows does not have", File.separatorChar == '/');
     }
 
     @Test
     public void archivesContainFilesAsTheyAre() throws Exception {
+        needsPosixFiles();
         String tmpdir = System.getProperty("java.io.tmpdir");
         File temporaryFiles = temporaryFolder.newFolder("tmp");
         System.setProperty("java.io.tmpdir", temporaryFiles.getPath());
@@ -180,6 +179,7 @@ public class InputGuardrailTest {
 
     @Test
     public void ignoredFilesAreTheSameAsForDocker() throws Exception {
+        needsPosixFiles();
         Set<String> problems = new TreeSet<>();
         for (String line : IOUtils.readLines(getClass().getResourceAsStream("/guardrails/dockerignore-cases.tsv"), UTF_8)) {
             if (line.startsWith("#")) {
