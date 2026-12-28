@@ -177,13 +177,13 @@ final class Samples {
     }
 
     /**
-     * @return the {@code withX} methods with one parameter, or those with several
+     * @return the {@code withX} methods with one parameter, or those with none or several
      */
-    static List<Method> setters(Class<?> type, boolean severalParameters) {
+    static List<Method> setters(Class<?> type, boolean others) {
         List<Method> setters = new ArrayList<>();
         for (Method method : type.getMethods()) {
             if (method.getName().startsWith("with")
-                && (severalParameters ? method.getParameterCount() > 1 : method.getParameterCount() == 1)
+                && (method.getParameterCount() == 1) != others
                 && !Modifier.isStatic(method.getModifiers()) && !method.isBridge()) {
                 setters.add(method);
             }
