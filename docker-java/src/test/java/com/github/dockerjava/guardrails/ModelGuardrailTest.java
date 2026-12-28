@@ -40,6 +40,7 @@ import com.github.dockerjava.guardrails.EngineApi.Kind;
 import com.github.dockerjava.guardrails.EngineApi.Schema;
 import com.google.common.primitives.Primitives;
 import com.google.common.reflect.ClassPath;
+import com.google.common.reflect.TypeToken;
 import org.junit.Test;
 
 import java.io.IOException;
@@ -49,6 +50,7 @@ import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Type;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -442,24 +444,26 @@ public class ModelGuardrailTest {
         Set<String> problems = new TreeSet<>();
         for (Object model : models) {
             Class<?> type = model.getClass();
+            List<Field> fields = modelFields(type).stream()
+                .filter(field -> !Modifier.isFinal(field.getModifiers())).collect(Collectors.toList());
             // Some models come with values, which must not be mistaken for the one that is set below.
-            for (Field field : type.getDeclaredFields()) {
-                if (!field.getType().isPrimitive() && !Modifier.isStatic(field.getModifiers()) && !Modifier.isFinal(field.getModifiers())) {
+            for (Field field : fields) {
+                if (!field.getType().isPrimitive()) {
                     field.setAccessible(true);
                     field.set(model, null);
                 }
             }
-            for (Field field : type.getDeclaredFields()) {
-                Method getter = getter(type, field);
-                if (getter == null || Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers())) {
+            for (Field field : fields) {
+                Method getter = getter(type, field.getName(), field.getGenericType());
+                if (getter == null) {
                     continue;
                 }
                 field.setAccessible(true);
                 Object before = field.get(model);
-                for (Object value : Samples.candidates(field.getGenericType())) {
+                for (Object value : Samples.candidates(Samples.resolve(type, field.getGenericType()))) {
                     field.set(model, value);
                     if (!value.equals(Commands.invoke(getter, model))) {
-                        problems.add(name(type) + "#" + getter.getName() + "() does not return " + field.getName());
+                        problems.add(name(getter.getDeclaringClass()) + "#" + getter.getName() + "() does not return " + field.getName());
                     }
                 }
                 field.set(model, before);
@@ -479,7 +483,7 @@ public class ModelGuardrailTest {
             Map<JsonNode, String> setterByResult = new HashMap<>();
             for (Method setter : Samples.setters(type)) {
                 String name = name(type) + "#" + setter.getName();
-                Method getter = getter(type, setter.getName().substring("with".length()), setter.getParameterTypes()[0]);
+                Method getter = getter(type, setter.getName().substring("with".length()), setter.getGenericParameterTypes()[0]);
                 List<Object> values = Samples.candidates(Samples.resolve(type, setter.getGenericParameterTypes()[0]));
                 Set<JsonNode> results = new HashSet<>();
                 for (Object value : values) {
@@ -637,11 +641,11 @@ public class ModelGuardrailTest {
     public void toStringDoesNotRevealSecrets() throws Exception {
         Set<String> problems = new TreeSet<>();
         for (Class<?> type : modelClasses()) {
-            for (Field field : type.getDeclaredFields()) {
+            for (Field field : modelFields(type)) {
+                Class<?> owner = field.getDeclaringClass();
                 boolean secret = field.getName().matches("(?i).*(password|secret|token).*|auth")
-                    || type == SwarmJoinTokens.class || type == SecretSpec.class && field.getName().equals("data");
-                if (secret && field.getType() == String.class
-                    && !Modifier.isStatic(field.getModifiers())) {
+                    || owner == SwarmJoinTokens.class || owner == SecretSpec.class && field.getName().equals("data");
+                if (secret && Samples.resolve(type, field.getGenericType()) == String.class) {
                     Object model = newModel(type);
                     field.setAccessible(true);
                     field.set(model, Commands.PASSWORD);
@@ -669,14 +673,27 @@ public class ModelGuardrailTest {
         }
     }
 
-    private static Method getter(Class<?> type, Field field) {
-        return getter(type, field.getName(), field.getType());
+    private static List<Field> modelFields(Class<?> type) {
+        List<Field> fields = new ArrayList<>();
+        Set<String> names = new HashSet<>();
+        // The most specific declaration wins. DockerObject only stores raw JSON.
+        for (Class<?> current = type; current != Object.class && current != DockerObject.class; current = current.getSuperclass()) {
+            for (Field field : current.getDeclaredFields()) {
+                if (!Modifier.isStatic(field.getModifiers()) && !field.isSynthetic() && names.add(field.getName())) {
+                    fields.add(field);
+                }
+            }
+        }
+        return fields;
     }
 
-    private static Method getter(Class<?> type, String property, Class<?> returnType) {
+    private static Method getter(Class<?> type, String property, Type propertyType) {
+        TypeToken<?> model = TypeToken.of(type);
+        Class<?> returnType = model.resolveType(propertyType).getRawType();
         for (Method method : type.getMethods()) {
-            if (method.getParameterCount() == 0 && Primitives.wrap(method.getReturnType()) == Primitives.wrap(returnType) && !method.isBridge()
-                && method.getName().matches("(?i)(get|is|has)?" + Pattern.quote(property) + (returnType == Long.class ? "(Long)?" : ""))) {
+            if (method.getParameterCount() == 0 && !method.isBridge()
+                && method.getName().matches("(?i)(get|is|has)?" + Pattern.quote(property) + (returnType == Long.class ? "(Long)?" : ""))
+                && Primitives.wrap(model.resolveType(method.getGenericReturnType()).getRawType()) == Primitives.wrap(returnType)) {
                 return method;
             }
         }
