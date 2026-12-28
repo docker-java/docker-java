@@ -66,7 +66,7 @@ allprojects { p ->
             if (t.name in ['test','jarFileTest']) {
                 outputs.upToDateWhen { false }
                 // Skips the tests that need Docker Model Runner. CI stays unset for Gradle itself, which would enable retries.
-                environment 'CI', 'true'
+                // environment 'CI', 'true'
                 if (t.name == 'jarFileTest' && skipMetaInfTest) {
                     filter.excludeTestsMatching('org.testcontainers.JarFileShadingTest.testMetaInf')
                 }
