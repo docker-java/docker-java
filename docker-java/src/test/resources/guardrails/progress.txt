@@ -1,3 +1,4 @@
+PullImageCmd fails for: {"status":"Already exists"} {}
 PullImageCmd fails for: {"status":"something new","progressDetail":{"current":5000000000,"total":5000000000,"new":[]},"new":{}}
 PullImageCmd fails for: {"status":"something new"}
 PushImageCmd fails for: nothing

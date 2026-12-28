@@ -33,8 +33,10 @@ class RecordingDockerHttpClient implements DockerHttpClient {
         final String path;
         final Map<String, TreeSet<String>> query = new TreeMap<>();
         final Map<String, String> headers;
+        final boolean hasBody;
         final byte[] body;
         final byte[] jsonBody;
+        final byte[] hijackedInput;
 
         private Recorded(Request request) throws IOException {
             method = request.method();
@@ -49,13 +51,19 @@ class RecordingDockerHttpClient implements DockerHttpClient {
             }
             headers = new TreeMap<>(request.headers());
             jsonBody = request.bodyBytes();
-            InputStream input = request.hijackedInput() != null ? request.hijackedInput() : request.body();
-            body = input == null ? new byte[0] : IOUtils.toByteArray(input);
+            InputStream input = request.body();
+            hasBody = input != null;
+            body = read(input);
+            hijackedInput = read(request.hijackedInput());
+        }
+
+        private static byte[] read(InputStream input) throws IOException {
+            return input == null ? new byte[0] : IOUtils.toByteArray(input);
         }
 
         @Override
         public String toString() {
-            return method + " " + path + " " + query + " " + headers + " " + describe(body);
+            return method + " " + path + " " + query + " " + headers + " " + describe(body) + " " + describe(hijackedInput);
         }
 
         /**
