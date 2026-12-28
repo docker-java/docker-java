@@ -58,12 +58,19 @@ public class HttpResponseStreamHandler extends SimpleChannelInboundHandler<ByteB
         public void write(ByteBuf byteBuf) throws InterruptedException {
             synchronized (lock) {
                 if (closed) {
+                    byteBuf.release();
                     return;
                 }
                 while (current != null) {
-                    lock.wait();
+                    try {
+                        lock.wait();
+                    } catch (InterruptedException e) {
+                        byteBuf.release();
+                        throw e;
+                    }
 
                     if (closed) {
+                        byteBuf.release();
                         return;
                     }
                 }
@@ -94,7 +101,7 @@ public class HttpResponseStreamHandler extends SimpleChannelInboundHandler<ByteB
         @Override
         public int available() throws IOException {
             synchronized (lock) {
-                poll(0);
+                awaitReadableBytes();
                 return readableBytes();
             }
         }
@@ -111,66 +118,60 @@ public class HttpResponseStreamHandler extends SimpleChannelInboundHandler<ByteB
         public int read() throws IOException {
             byte[] b = new byte[1];
             int n = read(b, 0, 1);
-            return n != -1 ? b[0] : -1;
+            return n != -1 ? b[0] & 0xFF : -1;
         }
 
         @Override
         public int read(byte[] b, int off, int len) throws IOException {
+            if (off < 0 || len < 0 || len > b.length - off) {
+                throw new IndexOutOfBoundsException();
+            }
+            if (len == 0) {
+                return 0;
+            }
             synchronized (lock) {
-                off = poll(off);
+                awaitReadableBytes();
 
                 if (current == null) {
                     return -1;
-                } else {
-                    int availableBytes = Math.min(len, current.readableBytes() - off);
-                    current.readBytes(b, off, availableBytes);
-                    return availableBytes;
                 }
+                int availableBytes = Math.min(len, current.readableBytes());
+                current.readBytes(b, off, availableBytes);
+                return availableBytes;
             }
         }
 
-        private int poll(int off) throws IOException {
+        /**
+         * Returns once there is something to read. At the end of the stream, {@link #current} is null.
+         */
+        private void awaitReadableBytes() throws IOException {
             synchronized (lock) {
-                while (readableBytes() <= off) {
+                while (readableBytes() == 0) {
+                    if (closed) {
+                        throw new IOException("Stream closed");
+                    }
+
+                    releaseCurrent();
+                    if (writeCompleted) {
+                        return;
+                    }
                     try {
-                        if (closed) {
-                            throw new IOException("Stream closed");
-                        }
-
-                        off -= releaseCurrent();
-                        if (writeCompleted) {
-                            return off;
-                        }
-                        while (current == null) {
-                            lock.wait();
-
-                            if (closed) {
-                                throw new IOException("Stream closed");
-                            }
-                            if (writeCompleted && current == null) {
-                                return off;
-                            }
-                        }
+                        lock.wait();
                     } catch (InterruptedException e) {
                         throw new RuntimeException(e);
                     }
                 }
-                return off;
             }
         }
 
-        private int releaseCurrent() {
+        private void releaseCurrent() {
             synchronized (lock) {
                 if (current != null) {
-                    int n = current.readableBytes();
                     current.release();
                     current = null;
 
                     lock.notifyAll();
-
-                    return n;
                 }
-                return 0;
             }
         }
     }
