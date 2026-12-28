@@ -19,6 +19,9 @@
 		<automatic.module.name>com.github.dockerjava</automatic.module.name>
 		<surefire.rerunFailingTestsCount>3</surefire.rerunFailingTestsCount>
 		<failsafe.rerunFailingTestsCount>5</failsafe.rerunFailingTestsCount>
+		<!-- Failsafe 3.x ignores -DskipTests on its own; keep it skipping the integration tests too -->
+		<skipTests>false</skipTests>
+		<skipITs>${skipTests}</skipITs>
 	</properties>
 
 	<dependencies>
@@ -114,13 +117,13 @@
 		<dependency>
 			<groupId>junit</groupId>
 			<artifactId>junit</artifactId>
-			<version>4.13</version>
+			<version>4.13.2</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.awaitility</groupId>
 			<artifactId>awaitility</artifactId>
-			<version>4.3.0</version>
+			<version>4.4.1</version>
 			<scope>test</scope>
 		</dependency>
 
