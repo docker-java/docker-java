@@ -2,6 +2,7 @@ package com.github.dockerjava.core.exec;
 
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.model.AuthConfig;
+import com.github.dockerjava.api.model.AuthConfigurations;
 import com.github.dockerjava.api.model.ContainerSpec;
 import com.github.dockerjava.api.model.ServiceSpec;
 import com.github.dockerjava.api.model.TaskSpec;
@@ -9,8 +10,6 @@ import com.github.dockerjava.core.DefaultDockerClientConfig;
 import com.github.dockerjava.core.DockerClientConfig;
 import com.github.dockerjava.core.DockerClientConfigDelegate;
 import com.github.dockerjava.core.DockerClientImpl;
-import com.github.dockerjava.core.DockerConfigFile;
-import com.github.dockerjava.core.NameParser;
 import com.github.dockerjava.transport.DockerHttpClient;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
@@ -34,34 +33,87 @@ public class CreateServiceCmdExecTest {
     private final DockerHttpClient httpClient = mock(DockerHttpClient.class);
 
     @Test
-    public void usesTheConfiguredCredentials() {
+    public void sendsNoCredentialsByDefault() {
         client().createServiceCmd(service("registry.example.com/image")).exec();
 
-        assertThat(sentCredentials(), containsString("from the configuration"));
+        assertNoCredentials();
+    }
+
+    @Test
+    public void sendsTheCredentialsForTheRegistryOfTheImage() {
+        client().createServiceCmd(service("registry.example.com/image:tag")).withRegistryAuth(true).exec();
+
+        assertThat(sentCredentials(), containsString("for example.com"));
+    }
+
+    @Test
+    public void sendsTheCredentialsForDockerHub() {
+        client().createServiceCmd(service("docker.io/user/image")).withRegistryAuth(true).exec();
+
+        assertThat(sentCredentials(), containsString("for Docker Hub"));
+    }
+
+    @Test
+    public void doesNotSendCredentialsToOtherRegistries() {
+        client().createServiceCmd(service("registry.example.org/image")).withRegistryAuth(true).exec();
+
+        assertNoCredentials();
+    }
+
+    @Test
+    public void doesNotSendRegistryUsernameToOtherRegistries() {
+        DockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder()
+            .withDockerConfig("/does/not/exist")
+            .withRegistryUsername("user")
+            .withRegistryPassword("password")
+            .withRegistryUrl("https://registry.example.com")
+            .build();
+        client(config).createServiceCmd(service("registry.example.org/image")).withRegistryAuth(true).exec();
+
+        assertNoCredentials();
+    }
+
+    @Test
+    public void sendsRegistryUsernameToItsRegistry() {
+        DockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder()
+            .withDockerConfig("/does/not/exist")
+            .withRegistryUsername("user")
+            .withRegistryPassword("password")
+            .withRegistryUrl("https://registry.example.com")
+            .build();
+        client(config).createServiceCmd(service("registry.example.com/image")).withRegistryAuth(true).exec();
+
+        assertThat(sentCredentials(), containsString("user"));
     }
 
     @Test
     public void prefersTheCredentialsOfTheCommand() {
-        client().createServiceCmd(service("registry.example.com/image")).withAuthConfig(new AuthConfig().withPassword("from the command")).exec();
+        client().createServiceCmd(service("registry.example.com/image"))
+            .withRegistryAuth(true)
+            .withAuthConfig(new AuthConfig().withPassword("from the command"))
+            .exec();
 
         assertThat(sentCredentials(), containsString("from the command"));
     }
 
     @Test
     public void looksForCredentialsWhenTheServiceIsComplete() {
-        DockerConfigFile dockerConfigFile = new DockerConfigFile();
-        dockerConfigFile.getAuths().put("one.example.com", new AuthConfig().withPassword("one"));
-        dockerConfigFile.getAuths().put("two.example.com", new AuthConfig().withPassword("two"));
+        client().createServiceCmd(service("registry.example.org/image"))
+            .withRegistryAuth(true)
+            .withServiceSpec(service("registry.example.com/image"))
+            .exec();
 
-        client(dockerConfigFile).createServiceCmd(service("one.example.com/image")).withServiceSpec(service("two.example.com/image")).exec();
-
-        assertThat(sentCredentials(), containsString("two"));
+        assertThat(sentCredentials(), containsString("for example.com"));
     }
 
     @Test
     public void leavesInvalidNamesToDocker() {
-        client(new DockerConfigFile()).createServiceCmd(service("registry.example.com/IMAGE")).exec();
+        client().createServiceCmd(service("registry.example.com/IMAGE")).withRegistryAuth(true).exec();
 
+        assertNoCredentials();
+    }
+
+    private void assertNoCredentials() {
         assertThat(sentRequest().headers(), not(hasKey("X-Registry-Auth")));
     }
 
@@ -80,19 +132,13 @@ public class CreateServiceCmdExecTest {
     }
 
     private DockerClient client() {
-        return client(DefaultDockerClientConfig.createDefaultConfigBuilder()
-            .withRegistryUsername("user")
-            .withRegistryPassword("from the configuration")
-            .withRegistryUrl("https://registry.example.com")
-            .build());
-    }
-
-    private DockerClient client(DockerConfigFile dockerConfigFile) {
-        DockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder().withRegistryPassword(null).build();
-        return client(new DockerClientConfigDelegate(config) {
+        AuthConfigurations authConfigurations = new AuthConfigurations();
+        authConfigurations.addConfig(new AuthConfig().withRegistryAddress("https://registry.example.com").withPassword("for example.com"));
+        authConfigurations.addConfig(new AuthConfig().withPassword("for Docker Hub"));
+        return client(new DockerClientConfigDelegate(DefaultDockerClientConfig.createDefaultConfigBuilder().build()) {
             @Override
-            public AuthConfig effectiveAuthConfig(String imageName) {
-                return dockerConfigFile.resolveAuthConfig(NameParser.resolveRepositoryName(imageName).hostname);
+            public AuthConfigurations getAuthConfigurations() {
+                return authConfigurations;
             }
         });
     }

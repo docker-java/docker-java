@@ -19,9 +19,24 @@ public interface CreateServiceCmd extends SyncDockerCmd<CreateServiceResponse> {
     @CheckForNull
     AuthConfig getAuthConfig();
 
+    /**
+     * @see #withRegistryAuth(boolean)
+     */
+    boolean hasRegistryAuth();
+
     CreateServiceCmd withServiceSpec(ServiceSpec serviceSpec);
 
     CreateServiceCmd withAuthConfig(AuthConfig authConfig);
+
+    /**
+     * Sends the configured credentials for the registry of the image to the nodes of the swarm, like
+     * {@code docker service create --with-registry-auth}. Credentials for other registries are never sent.
+     * {@link #withAuthConfig(AuthConfig)} takes precedence.
+     *
+     * @param registryAuth
+     *            whether to send them, false by default
+     */
+    CreateServiceCmd withRegistryAuth(boolean registryAuth);
 
     /**
      * @throws ConflictException

@@ -7,8 +7,10 @@ import com.github.dockerjava.api.model.AuthConfig;
 import com.github.dockerjava.api.model.ContainerSpec;
 import com.github.dockerjava.api.model.TaskSpec;
 import com.github.dockerjava.core.DockerClientConfig;
+import com.github.dockerjava.core.DockerConfigFile;
 import com.github.dockerjava.core.InvocationBuilder;
 import com.github.dockerjava.core.MediaType;
+import com.github.dockerjava.core.NameParser;
 import com.github.dockerjava.core.WebTarget;
 import com.github.dockerjava.core.exception.InvalidRepositoryNameException;
 import org.slf4j.Logger;
@@ -21,11 +23,8 @@ public class CreateServiceCmdExec extends AbstrSyncDockerCmdExec<CreateServiceCm
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CreateServiceCmdExec.class);
 
-    private final DockerClientConfig dockerClientConfig;
-
     public CreateServiceCmdExec(WebTarget baseResource, DockerClientConfig dockerClientConfig) {
         super(baseResource, dockerClientConfig);
-        this.dockerClientConfig = dockerClientConfig;
     }
 
     @Override
@@ -43,7 +42,7 @@ public class CreateServiceCmdExec extends AbstrSyncDockerCmdExec<CreateServiceCm
 
     @CheckForNull
     private AuthConfig authConfig(CreateServiceCmd command) {
-        if (command.getAuthConfig() != null) {
+        if (command.getAuthConfig() != null || !command.hasRegistryAuth()) {
             return command.getAuthConfig();
         }
         TaskSpec task = command.getServiceSpec().getTaskTemplate();
@@ -52,7 +51,11 @@ public class CreateServiceCmdExec extends AbstrSyncDockerCmdExec<CreateServiceCm
             return null;
         }
         try {
-            return dockerClientConfig.effectiveAuthConfig(container.getImage());
+            // Not effectiveAuthConfig, which returns registry.username and registry.password for every registry
+            DockerConfigFile configured = new DockerConfigFile();
+            configured.setAuths(getBuildAuthConfigs().getConfigs());
+            String registry = NameParser.resolveRepositoryName(container.getImage()).hostname;
+            return configured.resolveAuthConfig(registry.equals("docker.io") ? AuthConfig.DEFAULT_SERVER_ADDRESS : registry);
         } catch (InvalidRepositoryNameException e) {
             LOGGER.debug("No credentials for {}", container.getImage(), e);
             // Docker decides which names are valid
