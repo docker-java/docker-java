@@ -17,9 +17,9 @@ InspectExecResponse loses pid
 InspectExecResponse.Container cannot be written and read
 InspectExecResponse.ProcessConfig cannot be written and read
 Link cannot be written and read
-LocalNodeState changes when it is written and read
-LocalNodeState loses its value
-LogConfig.LoggingType loses its value
+LocalNodeState.EMPTY changes when it is written and read
+LocalNodeState.EMPTY loses its value
+LogConfig.LoggingType.JSON_FILE loses its value
 PortBinding cannot be written and read
 Ports.Binding cannot be written and read
 Repository cannot be written and read

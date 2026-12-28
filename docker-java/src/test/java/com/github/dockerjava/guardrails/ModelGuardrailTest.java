@@ -541,7 +541,8 @@ public class ModelGuardrailTest {
             List<Object> models = Samples.candidates(type);
             for (int i = 0; i < models.size(); i++) {
                 // The last one comes from the constructor with the fewest parameters.
-                String name = (i == models.size() - 1 && hasDefaultConstructor(type) ? "empty " : "") + name(type);
+                String name = (i == models.size() - 1 && hasDefaultConstructor(type) ? "empty " : "") + name(type)
+                    + (models.get(i) instanceof Enum ? "." + ((Enum<?>) models.get(i)).name() : "");
                 try {
                     JsonNode written = MAPPER.readTree(withoutRawValues.writeValueAsString(models.get(i)));
                     Object read = withoutRawValues.readValue(written.toString(), type);
