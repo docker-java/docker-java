@@ -353,7 +353,7 @@ public class ModelGuardrailTest {
      * Every field may be absent: older daemons don't know it, newer ones dropped it, Podman never had it.
      */
     @Test
-    public void absentFieldsDoNotBreakModels() {
+    public void absentFieldsDoNotBreakModels() throws Exception {
         Set<String> problems = new TreeSet<>();
         for (Class<?> type : modelClasses()) {
             List<String> documents = new ArrayList<>();
@@ -367,18 +367,40 @@ public class ModelGuardrailTest {
                     problems.add(name(type) + " cannot be read from " + document);
                     continue;
                 }
-                for (Method method : type.getMethods()) {
-                    if (isQuery(method)) {
-                        try {
-                            Commands.invoke(method, model);
-                        } catch (NullPointerException e) {
-                            problems.add(name(type) + "#" + method.getName() + "() fails when fields are absent");
-                        }
-                    }
+                callQueries(model, problems);
+            }
+        }
+        for (Object model : innerModels()) {
+            callQueries(model, problems);
+        }
+        Baseline.assertMatches("absent-fields", problems);
+    }
+
+    private static void callQueries(Object model, Set<String> problems) {
+        for (Method method : model.getClass().getMethods()) {
+            if (isQuery(method)) {
+                try {
+                    Commands.invoke(method, model);
+                } catch (NullPointerException e) {
+                    problems.add(name(model.getClass()) + "#" + method.getName() + "() fails when fields are absent");
                 }
             }
         }
-        Baseline.assertMatches("absent-fields", problems);
+    }
+
+    /**
+     * @return empty instances of those models that only exist as a part of another one
+     */
+    private static List<Object> innerModels() throws Exception {
+        List<Object> models = new ArrayList<>();
+        for (Class<?> type : apiClasses()) {
+            if (isInner(type) && isBean(type.getEnclosingClass())) {
+                Constructor<?> constructor = type.getDeclaredConstructor(type.getEnclosingClass());
+                constructor.setAccessible(true);
+                models.add(constructor.newInstance(newModel(type.getEnclosingClass())));
+            }
+        }
+        return models;
     }
 
     /**
@@ -416,13 +438,7 @@ public class ModelGuardrailTest {
     @Test
     public void gettersReturnTheirOwnField() throws Exception {
         List<Object> models = modelClasses().stream().map(ModelGuardrailTest::newModel).collect(Collectors.toList());
-        for (Class<?> type : apiClasses()) {
-            if (isInner(type) && isBean(type.getEnclosingClass())) {
-                Constructor<?> constructor = type.getDeclaredConstructor(type.getEnclosingClass());
-                constructor.setAccessible(true);
-                models.add(constructor.newInstance(newModel(type.getEnclosingClass())));
-            }
-        }
+        models.addAll(innerModels());
         Set<String> problems = new TreeSet<>();
         for (Object model : models) {
             Class<?> type = model.getClass();
@@ -601,7 +617,9 @@ public class ModelGuardrailTest {
     @Test
     public void modelsHaveValueSemantics() throws Exception {
         Set<String> problems = new TreeSet<>();
-        for (Class<?> type : modelClasses()) {
+        List<Class<?>> types = modelClasses();
+        innerModels().forEach(model -> types.add(model.getClass()));
+        for (Class<?> type : types) {
             for (Method method : Arrays.asList(Object.class.getMethod("equals", Object.class),
                 Object.class.getMethod("hashCode"), Object.class.getMethod("toString"))) {
                 if (type.getMethod(method.getName(), method.getParameterTypes()).getDeclaringClass() == Object.class) {

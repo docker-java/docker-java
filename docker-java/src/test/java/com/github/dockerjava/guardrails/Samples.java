@@ -88,11 +88,11 @@ final class Samples {
         } else if (raw == Integer.class || raw == int.class) {
             return Collections.singletonList(7);
         } else if (raw == Long.class || raw == long.class) {
-            return Collections.singletonList(7L);
+            return Collections.singletonList(5_000_000_007L);
         } else if (raw == byte.class || raw == Byte.class) {
             return Collections.singletonList((byte) 7);
         } else if (raw == Double.class || raw == double.class) {
-            return Collections.singletonList(7.0);
+            return Collections.singletonList(7.25);
         } else if (raw.isEnum()) {
             return Arrays.asList((Object[]) raw.getEnumConstants());
         } else if (raw == AuthConfigurations.class) {
