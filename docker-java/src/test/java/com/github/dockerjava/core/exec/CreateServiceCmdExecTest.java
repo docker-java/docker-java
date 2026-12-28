@@ -75,6 +75,26 @@ public class CreateServiceCmdExecTest {
     }
 
     @Test
+    public void doesNotSendDockerHubCredentialsToUppercaseRegistries() {
+        client().createServiceCmd(service("REGISTRY/team/image")).withRegistryAuth(true).exec();
+
+        assertNoCredentials();
+    }
+
+    @Test
+    public void worksWithoutConfiguredCredentials() {
+        DockerClientConfig config = new DockerClientConfigDelegate(DefaultDockerClientConfig.createDefaultConfigBuilder().build()) {
+            @Override
+            public AuthConfigurations getAuthConfigurations() {
+                return null;
+            }
+        };
+        client(config).createServiceCmd(service("registry.example.com/image")).withRegistryAuth(true).exec();
+
+        assertNoCredentials();
+    }
+
+    @Test
     public void doesNotSendRegistryUsernameToOtherRegistries() {
         DockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder()
             .withDockerConfig("/does/not/exist")

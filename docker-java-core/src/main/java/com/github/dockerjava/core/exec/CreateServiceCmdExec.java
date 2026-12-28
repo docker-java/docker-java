@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.github.dockerjava.api.command.CreateServiceCmd;
 import com.github.dockerjava.api.command.CreateServiceResponse;
 import com.github.dockerjava.api.model.AuthConfig;
+import com.github.dockerjava.api.model.AuthConfigurations;
 import com.github.dockerjava.api.model.ContainerSpec;
 import com.github.dockerjava.api.model.TaskSpec;
 import com.github.dockerjava.core.DockerClientConfig;
@@ -47,13 +48,14 @@ public class CreateServiceCmdExec extends AbstrSyncDockerCmdExec<CreateServiceCm
         }
         TaskSpec task = command.getServiceSpec().getTaskTemplate();
         ContainerSpec container = task != null ? task.getContainerSpec() : null;
-        if (container == null || container.getImage() == null) {
+        AuthConfigurations authConfigs = getBuildAuthConfigs();
+        if (container == null || container.getImage() == null || authConfigs == null) {
             return null;
         }
         try {
             // Not effectiveAuthConfig, which returns registry.username and registry.password for every registry
             DockerConfigFile configured = new DockerConfigFile();
-            configured.setAuths(getBuildAuthConfigs().getConfigs());
+            configured.setAuths(authConfigs.getConfigs());
             String registry = NameParser.resolveRepositoryName(container.getImage()).hostname;
             return configured.resolveAuthConfig(registry.equals("docker.io") ? AuthConfig.DEFAULT_SERVER_ADDRESS : registry);
         } catch (InvalidRepositoryNameException e) {
