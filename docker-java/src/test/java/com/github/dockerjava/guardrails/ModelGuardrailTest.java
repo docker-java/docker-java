@@ -55,6 +55,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +74,13 @@ import static org.junit.Assume.assumeTrue;
 public class ModelGuardrailTest {
 
     private static final ObjectMapper MAPPER = DockerClientConfig.getDefaultObjectMapper();
+
+    /** Looks at the fields and not at the annotations, to see what the JSON leaves out. */
+    private static final ObjectMapper FIELDS = new ObjectMapper()
+        .disable(MapperFeature.USE_ANNOTATIONS)
+        .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
+        .setVisibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.NONE)
+        .setVisibility(PropertyAccessor.FIELD, JsonAutoDetect.Visibility.ANY);
 
     private static final String UNKNOWN = "not-known-yet";
 
@@ -152,6 +160,10 @@ public class ModelGuardrailTest {
             if (isWhole(typeOf(property), propertySchema)) {
                 // Jackson would cut off the decimal places without complaining.
                 problems.add(where + " is a whole number, the Engine API sends others too");
+            }
+            if (isRounded(typeOf(property), propertySchema)) {
+                // Large numbers would silently change.
+                problems.add(where + " is a floating-point number, the Engine API sends whole ones");
             }
             List<JsonNode> examples = examples(propertySchema, 0);
             if (isCapability(typeOf(property))) {
@@ -255,6 +267,15 @@ public class ModelGuardrailTest {
         return type != null && schema.kind() == Kind.NUMBER
             && Arrays.asList(Integer.class, Long.class, Short.class, Byte.class, BigInteger.class)
                 .contains(Primitives.wrap(type.getRawClass()));
+    }
+
+    private static boolean isRounded(JavaType type, Schema schema) {
+        if (type != null && type.isContainerType()) {
+            Schema content = schema.kind() == Kind.ARRAY ? schema.items() : schema.mapValues();
+            return content != null && isRounded(type.getContentType(), content);
+        }
+        return type != null && Arrays.asList(Kind.INTEGER, Kind.INTEGER_32).contains(schema.kind())
+            && Arrays.asList(Float.class, Double.class).contains(Primitives.wrap(type.getRawClass()));
     }
 
     private static String describe(Schema schema) {
@@ -436,22 +457,39 @@ public class ModelGuardrailTest {
     public void settersStoreTheirOwnField() throws Exception {
         Set<String> problems = new TreeSet<>();
         for (Class<?> type : modelClasses()) {
+            JsonNode unchanged = FIELDS.valueToTree(newModel(type));
+            Map<JsonNode, String> setterByResult = new HashMap<>();
             for (Method setter : Samples.setters(type)) {
+                String name = name(type) + "#" + setter.getName();
                 Method getter = getter(type, setter.getName().substring("with".length()), setter.getParameterTypes()[0]);
-                if (getter == null) {
-                    continue;
+                List<Object> values = Samples.candidates(Samples.resolve(type, setter.getGenericParameterTypes()[0]));
+                Set<JsonNode> results = new HashSet<>();
+                for (Object value : values) {
+                    Object model = newModel(type);
+                    if (Commands.invoke(setter, model, value) != model) {
+                        problems.add(name + " does not return the object itself");
+                    }
+                    if (getter != null) {
+                        Object stored = Commands.invoke(getter, model);
+                        boolean encodes = type == SecretSpec.class && setter.getName().equals("withData");
+                        Object expected = encodes
+                            ? Base64.getEncoder().encodeToString(((String) value).getBytes(StandardCharsets.UTF_8)) : value;
+                        if (!Arrays.deepEquals(new Object[] {expected}, new Object[] {stored})) {
+                            problems.add(name + " does not change " + getter.getName() + "()");
+                        }
+                    }
+                    JsonNode result = FIELDS.valueToTree(model);
+                    results.add(result);
+                    String other = result.equals(unchanged) ? null : setterByResult.putIfAbsent(result, setter.getName());
+                    if (other != null && !other.equals(setter.getName())) {
+                        problems.add(name + " does the same as " + other);
+                    }
                 }
-                Object model = newModel(type);
-                Object value = Samples.of(setter.getGenericParameterTypes()[0]);
-                Object result = Commands.invoke(setter, model, value);
-                if (result != model) {
-                    problems.add(name(type) + "#" + setter.getName() + " does not return the object itself");
-                }
-                Object stored = Commands.invoke(getter, model);
-                boolean encodes = type == SecretSpec.class && setter.getName().equals("withData");
-                Object expected = encodes ? Base64.getEncoder().encodeToString(((String) value).getBytes(StandardCharsets.UTF_8)) : value;
-                if (!Arrays.deepEquals(new Object[] {expected}, new Object[] {stored})) {
-                    problems.add(name(type) + "#" + setter.getName() + " does not change " + getter.getName() + "()");
+                // Not every setter has a getter with the same name and type.
+                if (results.equals(Collections.singleton(unchanged))) {
+                    problems.add(name + " has no effect");
+                } else if (results.size() < values.stream().map(it -> (JsonNode) FIELDS.valueToTree(it)).distinct().count()) {
+                    problems.add(name + " does the same for different values");
                 }
             }
         }
@@ -467,12 +505,6 @@ public class ModelGuardrailTest {
         ObjectMapper withoutRawValues = new ObjectMapper()
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
-        // Looks at the fields and not at the annotations, to see what the JSON has lost.
-        ObjectMapper fields = new ObjectMapper()
-            .disable(MapperFeature.USE_ANNOTATIONS)
-            .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
-            .setVisibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.NONE)
-            .setVisibility(PropertyAccessor.FIELD, JsonAutoDetect.Visibility.ANY);
         Set<String> problems = new TreeSet<>();
         for (Class<?> type : apiClasses()) {
             if (!DockerObject.class.isAssignableFrom(type) && !Serializable.class.isAssignableFrom(type) || type.isInterface()
@@ -489,8 +521,8 @@ public class ModelGuardrailTest {
                     if (!written.equals(MAPPER.readTree(withoutRawValues.writeValueAsString(read)))) {
                         problems.add(name + " changes when it is written and read");
                     }
-                    JsonNode before = fields.valueToTree(models.get(i));
-                    JsonNode after = fields.valueToTree(read);
+                    JsonNode before = FIELDS.valueToTree(models.get(i));
+                    JsonNode after = FIELDS.valueToTree(read);
                     before.fieldNames().forEachRemaining(field -> {
                         if (!before.get(field).equals(after.get(field))) {
                             problems.add(name + " loses " + field);

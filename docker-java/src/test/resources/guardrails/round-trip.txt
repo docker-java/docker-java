@@ -7,7 +7,6 @@ InspectExecResponse.Container cannot be written and read
 InspectExecResponse.ProcessConfig cannot be written and read
 Link cannot be written and read
 LocalNodeState changes when it is written and read
-NamedResourceSpec cannot be written and read
 PortBinding cannot be written and read
 Ports.Binding cannot be written and read
 Repository cannot be written and read

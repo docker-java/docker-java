@@ -3,6 +3,7 @@ package com.github.dockerjava.guardrails;
 import com.github.dockerjava.api.model.AuthConfig;
 import com.github.dockerjava.api.model.AuthConfigurations;
 import com.github.dockerjava.api.model.DockerObject;
+import com.google.common.reflect.TypeToken;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -165,24 +166,28 @@ final class Samples {
     }
 
     /**
-     * Calls every {@code withX} method, so that no two properties of the bean are left at their default. Classes that only
-     * the daemon creates have none, so their fields are set.
+     * Sets every field and calls every {@code withX} method, which not all fields have, so that no property is left at its default.
      *
      * @return whether there was anything to fill
      */
     private static boolean fill(Object bean, int depth) {
+        boolean filled = fillFields(bean, depth);
         List<Method> setters = setters(bean.getClass());
-        if (setters.isEmpty()) {
-            return fillFields(bean, depth);
-        }
         for (Method method : setters) {
             try {
-                method.invoke(bean, first(method.getGenericParameterTypes()[0], depth));
+                method.invoke(bean, first(resolve(bean.getClass(), method.getGenericParameterTypes()[0]), depth));
             } catch (ReflectiveOperationException | RuntimeException e) {
                 // Best effort, ModelGuardrailTest reports broken setters.
             }
         }
-        return true;
+        return filled || !setters.isEmpty();
+    }
+
+    /**
+     * @return the type that a type parameter of a generic superclass has in this class
+     */
+    static Type resolve(Class<?> owner, Type type) {
+        return TypeToken.of(owner).resolveType(type).getType();
     }
 
     private static boolean fillFields(Object bean, int depth) {
@@ -196,7 +201,7 @@ final class Samples {
             if (Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers()) || field.isSynthetic()) {
                 continue;
             }
-            List<Object> values = candidates(field.getGenericType(), depth + 1);
+            List<Object> values = candidates(resolve(bean.getClass(), field.getGenericType()), depth + 1);
             if (!values.isEmpty()) {
                 try {
                     field.setAccessible(true);
