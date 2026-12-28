@@ -1,12 +1,14 @@
 Bind cannot be written and read
 Frame cannot be written and read
 HealthState changes when it is written and read
-HealthState loses log
+HealthState loses log[].exitCode
 HealthStateLog changes when it is written and read
 HealthStateLog loses exitCode
 Identifier cannot be written and read
 InspectContainerResponse changes when it is written and read
-InspectContainerResponse loses state
+InspectContainerResponse loses state.exitCode
+InspectContainerResponse loses state.health.log[].exitCode
+InspectContainerResponse loses state.pid
 InspectContainerResponse.ContainerState cannot be written and read
 InspectContainerResponse.Node cannot be written and read
 InspectExecResponse changes when it is written and read
@@ -16,13 +18,17 @@ InspectExecResponse.Container cannot be written and read
 InspectExecResponse.ProcessConfig cannot be written and read
 Link cannot be written and read
 LocalNodeState changes when it is written and read
+LocalNodeState loses its value
+LogConfig.LoggingType loses its value
 PortBinding cannot be written and read
 Ports.Binding cannot be written and read
 Repository cannot be written and read
 Task changes when it is written and read
-Task loses status
+Task loses status.containerStatus.exitCode
+Task loses status.containerStatus.pid
 TaskStatus changes when it is written and read
-TaskStatus loses containerStatus
+TaskStatus loses containerStatus.exitCode
+TaskStatus loses containerStatus.pid
 TaskStatusContainerStatus changes when it is written and read
 TaskStatusContainerStatus loses exitCode
 TaskStatusContainerStatus loses pid

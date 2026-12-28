@@ -176,6 +176,11 @@ public class ModelGuardrailTest {
                 examples.add(JSON.arrayNode().add("CAP_CHOWN"));
             }
             examples.addAll(textForms(typeOf(property), propertySchema));
+            if (typeOf(property) != null && typeOf(property).isMapLikeType() && propertySchema.mapValues() == null) {
+                // The keys are known, but we don't have a class for it.
+                propertySchema.properties().forEach((key, value) -> examples(value, 0)
+                    .forEach(it -> examples.add(JSON.objectNode().set(key, it))));
+            }
             for (JsonNode example : examples) {
                 if (example.toString().contains(UNKNOWN) && !isEnum(typeOf(property))
                     || example.toString().contains(DATE) && isParsed(typeOf(property))) {
@@ -543,19 +548,29 @@ public class ModelGuardrailTest {
                     if (!written.equals(MAPPER.readTree(withoutRawValues.writeValueAsString(read)))) {
                         problems.add(name + " changes when it is written and read");
                     }
-                    JsonNode before = FIELDS.valueToTree(models.get(i));
-                    JsonNode after = FIELDS.valueToTree(read);
-                    before.fieldNames().forEachRemaining(field -> {
-                        if (!before.get(field).equals(after.get(field))) {
-                            problems.add(name + " loses " + field);
-                        }
-                    });
+                    findLosses(name + " loses ", FIELDS.valueToTree(models.get(i)), FIELDS.valueToTree(read), problems);
                 } catch (IOException | RuntimeException e) {
                     problems.add(name + " cannot be written and read");
                 }
             }
         }
         Baseline.assertMatches("round-trip", problems);
+    }
+
+    /**
+     * Goes down to the single values, so that a known loss does not hide another one next to it.
+     */
+    private static void findLosses(String path, JsonNode before, JsonNode after, Set<String> problems) {
+        if (before.isObject() && before.size() > 0 && after != null && after.isObject()) {
+            before.fieldNames().forEachRemaining(field ->
+                findLosses(path + (path.endsWith(" ") ? "" : ".") + field, before.get(field), after.get(field), problems));
+        } else if (before.isArray() && after != null && after.isArray() && before.size() == after.size()) {
+            for (int i = 0; i < before.size(); i++) {
+                findLosses(path + "[]", before.get(i), after.get(i), problems);
+            }
+        } else if (!before.equals(after)) {
+            problems.add(path.endsWith(" ") ? path + "its value" : path);
+        }
     }
 
     private static boolean hasDefaultConstructor(Class<?> type) {
