@@ -20,6 +20,7 @@ import com.github.dockerjava.api.command.ResizeContainerCmd;
 import com.github.dockerjava.api.command.ResizeExecCmd;
 import com.github.dockerjava.api.command.SaveImagesCmd;
 import com.github.dockerjava.api.command.SyncDockerCmd;
+import com.github.dockerjava.api.command.UpdateServiceCmd;
 import com.github.dockerjava.api.command.UpdateSwarmCmd;
 import com.github.dockerjava.api.command.UpdateSwarmNodeCmd;
 import com.github.dockerjava.api.model.HostConfig;
@@ -205,6 +206,8 @@ final class Commands {
             ((SaveImagesCmd) command).withImage("image", "tag");
         } else if (command instanceof UpdateSwarmNodeCmd) {
             ((UpdateSwarmNodeCmd) command).withSwarmNodeId("node").withVersion(1L);
+        } else if (command instanceof UpdateServiceCmd) {
+            ((UpdateServiceCmd) command).withVersion(1L);
         } else if (command instanceof UpdateSwarmCmd) {
             ((UpdateSwarmCmd) command).withVersion(1L);
         } else if (command instanceof JoinSwarmCmd) {
