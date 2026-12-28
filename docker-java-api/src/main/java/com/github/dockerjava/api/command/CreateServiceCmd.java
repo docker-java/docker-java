@@ -22,7 +22,9 @@ public interface CreateServiceCmd extends SyncDockerCmd<CreateServiceResponse> {
     /**
      * @see #withRegistryAuth(boolean)
      */
-    boolean hasRegistryAuth();
+    default boolean hasRegistryAuth() {
+        return false;
+    }
 
     CreateServiceCmd withServiceSpec(ServiceSpec serviceSpec);
 
@@ -36,7 +38,9 @@ public interface CreateServiceCmd extends SyncDockerCmd<CreateServiceResponse> {
      * @param registryAuth
      *            whether to send them, false by default
      */
-    CreateServiceCmd withRegistryAuth(boolean registryAuth);
+    default CreateServiceCmd withRegistryAuth(boolean registryAuth) {
+        throw new UnsupportedOperationException();
+    }
 
     /**
      * @throws ConflictException

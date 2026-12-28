@@ -54,6 +54,20 @@ public class CreateServiceCmdExecTest {
     }
 
     @Test
+    public void sendsTheCredentialsForImagesWithoutRegistry() {
+        client().createServiceCmd(service("nginx:latest")).withRegistryAuth(true).exec();
+
+        assertThat(sentCredentials(), containsString("for Docker Hub"));
+    }
+
+    @Test
+    public void sendsTheCredentialsForImagesWithDigest() {
+        client().createServiceCmd(service("registry.example.com/image:tag@sha256:0123")).withRegistryAuth(true).exec();
+
+        assertThat(sentCredentials(), containsString("for example.com"));
+    }
+
+    @Test
     public void doesNotSendCredentialsToOtherRegistries() {
         client().createServiceCmd(service("registry.example.org/image")).withRegistryAuth(true).exec();
 
