@@ -128,7 +128,7 @@ def classify(c, b, cc=None, bc=None):
         return 'tc-upstream-baseline', 'All candidate failures also occur with the published pinned baseline.'
     delta = cf - bf
     if unrepeated(c, b, cc, bc):
-        return 'flaky', 'Candidate-only failures passed when the candidate ran them again.'
+        return 'inconclusive', 'Candidate-only failures did not reproduce: they passed when the candidate ran them again.'
     if bf - cf:
         return 'inconclusive', 'Mixed signals: baseline also has failures absent from candidate.'
     if delta and all(b['tests'].get(k,{}).get('state')=='passed' for k in delta):

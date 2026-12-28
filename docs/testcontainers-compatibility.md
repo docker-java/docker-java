@@ -74,13 +74,12 @@ python3 -I "$helper/analyze.py" --target "$target" \
 
 Analysis writes `diagnostic.md` (reproduction steps, trimmed failures, evidence link) and `evidence.json` (`tc-compat-evidence/v1`), accompanied by JUnit XML, Gradle logs, classpaths, resolved artifacts, and shadow jars. `evidence.json` records refs/SHAs, environment, per-side outcomes, provenance status, confirming reruns (up to 25 failing method patterns rerun once per side), category, and a SHA-256 fingerprint normalized across IDs, ports, timestamps, paths, and SHAs.
 
-The job is green for `passed`, `flaky`, and `tc-upstream-baseline`. The last two add a warning to the run that names the failed tests. Every other category is red. If the analysis itself does not finish, the job is red too. These categories describe the evidence:
+The job is green for `passed` and `tc-upstream-baseline`. The latter adds a warning to the run that names the failed tests. Every other category is red, and so is a run whose provenance verification fails or whose analysis does not finish. Candidate-only failures stay red even if they pass in the confirming rerun, because it runs only those tests, and a race may need the load of the full suite. The error then says that they did not reproduce. These categories describe the evidence:
 
 - `passed`: Complete, verified green candidate suite with no candidate failures.
 - `environment`: Docker, bootstrap, network, or toolchain failure/timeout before tests run, or shared container-launch exec-format errors.
 - `docker-java-regression`: Verified full runs where candidate-only failures passed on baseline, and in the confirming reruns candidate fails again and control passes again.
-- `flaky`: Verified full runs where every candidate-only failure passed on baseline, and passed on the candidate too in the confirming rerun. A race that only shows under the load of the full suite can end up here, so look into tests that keep appearing in the warnings.
 - `tc-upstream-baseline`: Verified candidate failures are a subset of completed baseline failures (shared failure only).
-- `inconclusive`: Ambiguous or incomplete outcomes, including missing, incomplete, or unverified control, unconfirmed or mixed deltas, ambiguous repeated JUnit IDs, or candidate-only compile errors.
+- `inconclusive`: Ambiguous or incomplete outcomes, including missing, incomplete, or unverified control, unreproduced or mixed deltas, ambiguous repeated JUnit IDs, or candidate-only compile errors.
 
 Read `diagnostic.md` first (it is also printed in the log of the "Analyze and summarize" step), then inspect `verification.log`, `gradle.log`, and `evidence.json`. Use the failure fingerprint to match repeated results when drafting an issue for review.

@@ -184,9 +184,10 @@ jobs:
             ${{ runner.temp }}/tc-compat/build/*.txt
             ${{ runner.temp }}/tc-compat/build/candidate.json
           retention-days: 14
-      - name: Fail on repeated or unexplained failures
+      - name: Fail unless the control has the same failures
         if: always()
         env:
+          PROVENANCE_OUTCOME: ${{ steps.provenance.outcome }}
           ANALYSIS_OUTCOME: ${{ steps.analysis.outcome }}
         run: |
-          [[ $ANALYSIS_OUTCOME == success ]] && python3 -I .github/testcontainers-compat/outcome.py "$WORK/analysis/evidence.json"
+          [[ $PROVENANCE_OUTCOME == success && $ANALYSIS_OUTCOME == success ]] && python3 -I .github/testcontainers-compat/outcome.py "$WORK/analysis/evidence.json"

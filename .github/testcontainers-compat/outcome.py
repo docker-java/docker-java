@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""Decide the job result from evidence.json. Tolerated failures become a warning that names the tests."""
+"""Decide the job result from evidence.json and name the failed tests. Failures shared with the control only warn."""
 import argparse
 import json
 from pathlib import Path
 import sys
-
-TOLERATED = {'flaky', 'tc-upstream-baseline'}
 
 
 def escape(text):
@@ -26,12 +24,11 @@ def outcome(evidence):
         return 0, None
     names, baseline = failures(evidence['candidate']), failures(evidence['baseline'])
     title = 'title=Testcontainers ' + evidence['target']
-    if category in TOLERATED and names:
-        parts = [('Failed once and passed when run again', sorted(names - baseline)),
-                 ('Also fails with the published Docker Java', sorted(names & baseline))]
-        return 0, f'::warning {title}::' + escape('. '.join(f'{label}: {listed(k)}' for label, k in parts if k))
-    failed = f' Failed: {listed(sorted(names))}' if names else ''
-    return 1, f'::error {title}::' + escape(f'{category}: {evidence["reason"]}{failed}')
+    parts = [('Fails only with this Docker Java' if evidence['baseline'] else 'Failed', sorted(names - baseline)),
+             ('Also fails with the published Docker Java', sorted(names & baseline))]
+    failed = ''.join(f' {label}: {listed(k)}.' for label, k in parts if k)
+    shared = category == 'tc-upstream-baseline' and names and names <= baseline
+    return int(not shared), f'::{"warning" if shared else "error"} {title}::' + escape(f'{category}: {evidence["reason"]}{failed}')
 
 
 def main():
