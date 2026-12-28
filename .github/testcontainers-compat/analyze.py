@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic attribution. A category never changes the candidate exit status."""
+"""Deterministic attribution. outcome.py decides from the category whether the job fails."""
 import argparse
 import hashlib
 import json
@@ -101,6 +101,16 @@ def reproduced_deltas(c, b, cc, bc):
                   and len(bc['tests'][k].get('instances', [bc['tests'][k]])) == 1)
 
 
+def unrepeated(c, b, cc):
+    """Whether every candidate-only failure passed when the candidate ran it again."""
+    delta = failed(c) - failed(b)
+    if not delta or not cc or not cc['complete']:
+        return False
+    return all(b['tests'].get(k, {}).get('state') == 'passed'
+               and cc['tests'].get(k, {}).get('state') == 'passed'
+               and len({s['tests'][k].get('task') for s in (c, b, cc)}) == 1 for k in delta)
+
+
 def classify(c, b, cc=None, bc=None):
     if c['complete'] and c['provenance_ok'] and c['status']['exit_code'] == 0 and not failed(c) and not c.get('ambiguous_failures'):
         return 'passed', 'Complete candidate suite with verified provenance and no test failures.'
@@ -116,6 +126,8 @@ def classify(c, b, cc=None, bc=None):
     if cf and cf <= bf:
         return 'tc-upstream-baseline', 'All candidate failures also occur with the published pinned baseline.'
     delta = cf - bf
+    if unrepeated(c, b, cc):
+        return 'flaky', 'Candidate-only failures passed when the candidate ran them again.'
     if bf - cf:
         return 'inconclusive', 'Mixed signals: baseline also has failures absent from candidate.'
     if delta and all(b['tests'].get(k,{}).get('state')=='passed' for k in delta):

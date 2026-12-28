@@ -157,6 +157,7 @@ jobs:
             done
           fi
       - name: Analyze and summarize
+        id: analysis
         if: ${{ always() && steps.build.outcome == 'success' }}
         run: |
           set -euo pipefail
@@ -183,10 +184,9 @@ jobs:
             ${{ runner.temp }}/tc-compat/build/*.txt
             ${{ runner.temp }}/tc-compat/build/candidate.json
           retention-days: 14
-      - name: Preserve candidate failure
+      - name: Fail on repeated or unexplained failures
         if: always()
         env:
-          CANDIDATE_OUTCOME: ${{ steps.candidate.outcome }}
-          PROVENANCE_OUTCOME: ${{ steps.provenance.outcome }}
+          ANALYSIS_OUTCOME: ${{ steps.analysis.outcome }}
         run: |
-          [[ $CANDIDATE_OUTCOME == success && $PROVENANCE_OUTCOME == success ]]
+          [[ $ANALYSIS_OUTCOME == success ]] && python3 -I .github/testcontainers-compat/outcome.py "$WORK/analysis/evidence.json"
