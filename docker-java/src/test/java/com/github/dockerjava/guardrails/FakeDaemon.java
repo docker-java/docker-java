@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,7 +35,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 final class FakeDaemon implements Closeable {
 
-    enum Endpoint { TCP, UNIX, TLS }
+    enum Endpoint {
+        TCP, UNIX, TLS;
+
+        /**
+         * @return those that work here, not all transports support Unix sockets on Windows
+         */
+        static Set<Endpoint> available() {
+            return System.getProperty("os.name").startsWith("Windows") ? EnumSet.of(TCP, TLS) : EnumSet.allOf(Endpoint.class);
+        }
+    }
 
     interface Handler {
         /**
@@ -108,6 +118,11 @@ final class FakeDaemon implements Closeable {
                 return;
             }
             connections.add(socket);
+            if (server.isClosed()) {
+                // Maybe too late for close() to see this connection.
+                close(socket);
+                return;
+            }
             Thread thread = new Thread(() -> serve(socket), "fake-daemon-connection");
             thread.setDaemon(true);
             thread.start();
@@ -131,14 +146,18 @@ final class FakeDaemon implements Closeable {
         } catch (IOException e) {
             // The client went away.
         } finally {
-            try {
-                socket.close();
-            } catch (IOException e) {
-                // Nothing left to close.
-            }
-            // Last, because the tests rely on it being closed.
-            connections.remove(socket);
+            close(socket);
         }
+    }
+
+    private void close(Socket socket) {
+        try {
+            socket.close();
+        } catch (IOException e) {
+            // Nothing left to close.
+        }
+        // Last, because the tests rely on it being closed.
+        connections.remove(socket);
     }
 
     private static Request read(InputStream in) throws IOException {

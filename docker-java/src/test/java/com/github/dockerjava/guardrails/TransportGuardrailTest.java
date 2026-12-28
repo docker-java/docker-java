@@ -108,7 +108,7 @@ public class TransportGuardrailTest {
         Queue<Closeable> resources = new ConcurrentLinkedQueue<>();
         ExecutorService executor = Executors.newCachedThreadPool();
         try {
-            for (Endpoint endpoint : Endpoint.values()) {
+            for (Endpoint endpoint : Endpoint.available()) {
                 TRANSPORTS.forEach((transport, factory) -> {
                     String description = transport + " over " + endpoint.name().toLowerCase(Locale.ROOT);
                     results.put(description, executor.submit(() -> {
@@ -118,6 +118,10 @@ public class TransportGuardrailTest {
                 });
             }
             Set<String> problems = new TreeSet<>();
+            if (!Endpoint.available().contains(Endpoint.UNIX)) {
+                // Nobody can tell here whether these are still a problem.
+                Baseline.known("transport-" + name).stream().filter(it -> it.contains(" over unix")).forEach(problems::add);
+            }
             long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(3);
             results.forEach((transport, result) -> {
                 try {

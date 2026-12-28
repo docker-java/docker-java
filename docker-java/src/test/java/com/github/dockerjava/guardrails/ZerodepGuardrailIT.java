@@ -60,7 +60,7 @@ public class ZerodepGuardrailIT {
     public void worksOnItsOwn() throws Exception {
         try (URLClassLoader loader = new URLClassLoader(consumerClassPath(), new SharedTypes())) {
             Class<?> type = loader.loadClass("com.github.dockerjava.zerodep.ZerodepDockerHttpClient$Builder");
-            for (FakeDaemon.Endpoint endpoint : FakeDaemon.Endpoint.values()) {
+            for (FakeDaemon.Endpoint endpoint : FakeDaemon.Endpoint.available()) {
                 try (FakeDaemon daemon = new FakeDaemon(endpoint, (request, in, out) -> {
                     FakeDaemon.respond(out, 200, "application/json", "{\"ID\":\"42\"}".getBytes(UTF_8));
                     return true;
