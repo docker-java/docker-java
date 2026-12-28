@@ -143,6 +143,12 @@ public class NameParserTest {
         assertEquals(new HostnameReposName("localhost:5000", "namespace/repository"), resolved);
     }
 
+    @Test
+    public void testResolveRepositoryNameWithUppercaseHostname() {
+        HostnameReposName resolved = NameParser.resolveRepositoryName("REGISTRY/namespace/repository");
+        assertEquals(new HostnameReposName("REGISTRY", "namespace/repository"), resolved);
+    }
+
     @Test(expected = InvalidRepositoryNameException.class)
     public void testResolveRepositoryNameWithIndex() {
         NameParser.resolveRepositoryName("index.docker.io/repository");

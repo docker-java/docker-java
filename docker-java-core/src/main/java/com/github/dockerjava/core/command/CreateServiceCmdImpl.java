@@ -17,6 +17,8 @@ public class CreateServiceCmdImpl extends AbstrDockerCmd<CreateServiceCmd, Creat
 
     private AuthConfig authConfig;
 
+    private boolean registryAuth;
+
     public CreateServiceCmdImpl(CreateServiceCmd.Exec exec, ServiceSpec serviceSpec) {
         super(exec);
         Objects.requireNonNull(serviceSpec, "serviceSpec was not specified");
@@ -34,6 +36,11 @@ public class CreateServiceCmdImpl extends AbstrDockerCmd<CreateServiceCmd, Creat
     }
 
     @Override
+    public boolean hasRegistryAuth() {
+        return registryAuth;
+    }
+
+    @Override
     public CreateServiceCmd withServiceSpec(ServiceSpec serviceSpec) {
         Objects.requireNonNull(serviceSpec, "serviceSpec was not specified");
         this.serviceSpec = serviceSpec;
@@ -44,6 +51,12 @@ public class CreateServiceCmdImpl extends AbstrDockerCmd<CreateServiceCmd, Creat
     public CreateServiceCmd withAuthConfig(AuthConfig authConfig) {
         Objects.requireNonNull(authConfig, "authConfig was not specified");
         this.authConfig = authConfig;
+        return this;
+    }
+
+    @Override
+    public CreateServiceCmd withRegistryAuth(boolean registryAuth) {
+        this.registryAuth = registryAuth;
         return this;
     }
 }
