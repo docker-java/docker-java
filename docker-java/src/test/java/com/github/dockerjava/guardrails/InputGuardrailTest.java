@@ -6,6 +6,7 @@ import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.command.CopyArchiveToContainerCmd;
 import com.github.dockerjava.api.model.AuthConfig;
 import com.github.dockerjava.api.model.Frame;
+import com.github.dockerjava.core.ConfigFixture;
 import com.github.dockerjava.core.DefaultDockerClientConfig;
 import com.github.dockerjava.core.DockerClientConfig;
 import com.github.dockerjava.core.DockerClientImpl;
@@ -343,13 +344,8 @@ public class InputGuardrailTest {
     public void settingsAreReadFromTheHomeDirectory() throws Exception {
         File home = temporaryFolder.newFolder();
         FileUtils.write(new File(home, ".docker-java.properties"), "registry.username=from-file\n", UTF_8);
-        String before = System.setProperty("user.home", home.getPath());
-        try {
-            DefaultDockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder().build();
-            assertEquals("from-file", config.getRegistryUsername());
-        } finally {
-            System.setProperty("user.home", before);
-        }
+        DefaultDockerClientConfig config = ConfigFixture.builder(home).build();
+        assertEquals("from-file", config.getRegistryUsername());
     }
 
     @Test
@@ -357,7 +353,7 @@ public class InputGuardrailTest {
         Set<String> problems = new TreeSet<>();
         for (Method setter : Samples.setters(DefaultDockerClientConfig.Builder.class)) {
             try {
-                DefaultDockerClientConfig.Builder builder = DefaultDockerClientConfig.createDefaultConfigBuilder();
+                DefaultDockerClientConfig.Builder builder = ConfigFixture.builder(temporaryFolder.getRoot());
                 Commands.invoke(setter, builder, new Object[] {null});
                 DefaultDockerClientConfig config = builder.build();
                 config.toString();
@@ -378,7 +374,7 @@ public class InputGuardrailTest {
     public void configurationIsSerializable() {
         Set<String> problems = new TreeSet<>();
         try {
-            DefaultDockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder().build();
+            DefaultDockerClientConfig config = ConfigFixture.builder(temporaryFolder.getRoot()).build();
             assertEquals(config.toString(), SerializationUtils.clone(config).toString());
         } catch (SerializationException e) {
             problems.add(e.getCause().getMessage());
@@ -479,7 +475,7 @@ public class InputGuardrailTest {
         }
     }
 
-    private static DockerClient client(RecordingDockerHttpClient httpClient) {
-        return DockerClientImpl.getInstance(DefaultDockerClientConfig.createDefaultConfigBuilder().build(), httpClient);
+    private DockerClient client(RecordingDockerHttpClient httpClient) {
+        return DockerClientImpl.getInstance(ConfigFixture.builder(temporaryFolder.getRoot()).build(), httpClient);
     }
 }
