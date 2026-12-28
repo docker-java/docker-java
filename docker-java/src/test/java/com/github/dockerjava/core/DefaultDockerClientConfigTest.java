@@ -246,6 +246,44 @@ public class DefaultDockerClientConfigTest {
                 new LocalDirectorySSLConfig(dockerCertPath()));
     }
 
+    @Test
+    public void authConfigurationsContainTheConfiguredCredentials() {
+        assertEquals(Collections.singletonMap("https://registry.example.com", "configured"),
+            passwords("https://registry.example.com"));
+    }
+
+    @Test
+    public void configuredCredentialsReplaceThoseForTheSameRegistry() {
+        assertEquals(Collections.singletonMap("https://registry.example.com", "configured"),
+            passwords("https://registry.example.com", "registry.example.com"));
+    }
+
+    @Test
+    public void configuredCredentialsKeepOtherRegistries() {
+        assertEquals(2, passwords("https://registry.example.com", "other.example.com").size());
+    }
+
+    @Test
+    public void configuredCredentialsForDockerHubHaveItsOfficialAddress() {
+        for (String address : new String[] {"docker.io", "index.docker.io", AuthConfig.DEFAULT_SERVER_ADDRESS}) {
+            assertEquals(Collections.singletonMap(AuthConfig.DEFAULT_SERVER_ADDRESS, "configured"),
+                passwords(address, AuthConfig.DEFAULT_SERVER_ADDRESS, "docker.io"));
+        }
+    }
+
+    private static Map<String, String> passwords(String registryUrl, String... registriesInConfigFile) {
+        DockerConfigFile dockerConfigFile = new DockerConfigFile();
+        for (String registry : registriesInConfigFile) {
+            dockerConfigFile.addAuthConfig(new AuthConfig().withRegistryAddress(registry).withPassword("from the file"));
+        }
+        DefaultDockerClientConfig config = new DefaultDockerClientConfig(URI.create("tcp://foo"), dockerConfigFile, "dockerConfig",
+            "apiVersion", registryUrl, "user", "configured", null, null);
+
+        Map<String, String> passwords = new HashMap<>();
+        config.getAuthConfigurations().getConfigs().forEach((address, auth) -> passwords.put(address, auth.getPassword()));
+        return passwords;
+    }
+
     @Test()
     public void testAnyHostScheme() {
         URI dockerHost = URI.create("a" + UUID.randomUUID().toString().replace("-", "") + "://foo");
