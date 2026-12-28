@@ -31,10 +31,12 @@ import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
@@ -42,6 +44,7 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
@@ -106,7 +109,7 @@ public class TransportGuardrailTest {
     private static void onEveryTransport(String name, FakeDaemon.Handler handler, Scenario scenario) throws Exception {
         Map<String, Future<?>> results = new LinkedHashMap<>();
         Queue<Closeable> resources = new ConcurrentLinkedQueue<>();
-        ExecutorService executor = Executors.newCachedThreadPool();
+        ExecutorService executor = Executors.newCachedThreadPool(TransportGuardrailTest::daemonThread);
         try {
             for (Endpoint endpoint : Endpoint.available()) {
                 TRANSPORTS.forEach((transport, factory) -> {
@@ -135,10 +138,33 @@ public class TransportGuardrailTest {
         } finally {
             // Ends those that hang.
             executor.shutdownNow();
-            for (Closeable resource : resources) {
-                resource.close();
-            }
+            closeAll(resources);
         }
+    }
+
+    /**
+     * @return a thread that does not keep the build alive when it hangs
+     */
+    private static Thread daemonThread(Runnable task) {
+        Thread thread = new Thread(task, "transport-guardrail");
+        thread.setDaemon(true);
+        return thread;
+    }
+
+    /**
+     * Whoever hangs here was already closed, and reported, by the test.
+     */
+    private static void closeAll(Collection<Closeable> resources) throws InterruptedException {
+        List<Callable<Void>> tasks = new ArrayList<>();
+        for (Closeable resource : resources) {
+            tasks.add(() -> {
+                resource.close();
+                return null;
+            });
+        }
+        ExecutorService executor = Executors.newCachedThreadPool(TransportGuardrailTest::daemonThread);
+        executor.invokeAll(tasks, 1, TimeUnit.MINUTES);
+        executor.shutdownNow();
     }
 
     /**
@@ -285,6 +311,39 @@ public class TransportGuardrailTest {
         });
     }
 
+    /**
+     * Files can be larger than the memory.
+     */
+    @Test
+    public void downloadsStartBeforeTheFileIsComplete() throws Exception {
+        byte[] data = binaryData(1024 * 1024);
+        Map<String, CountDownLatch> started = new ConcurrentHashMap<>();
+        onEveryTransport("download-start", (request, in, out) -> {
+            CountDownLatch latch = started.get(request.target.split("/")[3]);
+            out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/x-tar\r\nContent-Length: " + data.length + "\r\n\r\n").getBytes(UTF_8));
+            out.write(data, 0, 1000);
+            out.flush();
+            try {
+                if (!latch.await(1, TimeUnit.MINUTES)) {
+                    return false;
+                }
+            } catch (InterruptedException e) {
+                throw new IOException(e);
+            }
+            out.write(data, 1000, data.length - 1000);
+            out.flush();
+            return true;
+        }, (client, daemon) -> {
+            String container = UUID.randomUUID().toString();
+            started.put(container, new CountDownLatch(1));
+            try (InputStream archive = client.copyArchiveFromContainerCmd(container, "/").exec()) {
+                assertEquals("different content", data[0] & 0xff, archive.read());
+                started.get(container).countDown();
+                assertArrayEquals("different content", Arrays.copyOfRange(data, 1, data.length), IOUtils.toByteArray(archive));
+            }
+        });
+    }
+
     private static byte[] binaryData(int size) {
         byte[] data = new byte[size];
         for (int i = 0; i < data.length; i++) {
@@ -404,16 +463,14 @@ public class TransportGuardrailTest {
      */
     @Test
     public void memoryIsReleased() throws Exception {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
+        ExecutorService executor = Executors.newSingleThreadExecutor(TransportGuardrailTest::daemonThread);
         Queue<Closeable> resources = new ConcurrentLinkedQueue<>();
         try {
             Set<String> problems = executor.submit(() -> findUnreleasedMemory(resources)).get(10, TimeUnit.MINUTES);
             Baseline.assertMatches("transport-memory", problems);
         } finally {
             executor.shutdownNow();
-            for (Closeable resource : resources) {
-                resource.close();
-            }
+            closeAll(resources);
         }
     }
 
