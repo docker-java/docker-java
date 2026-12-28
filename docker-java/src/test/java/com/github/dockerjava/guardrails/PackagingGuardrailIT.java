@@ -51,6 +51,10 @@ public class PackagingGuardrailIT {
      */
     @Test
     public void everyModuleIsComparedWithARelease() throws Exception {
+        String baseline = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new File("../pom.xml"))
+            .getElementsByTagName("japicmp.baseline").item(0).getTextContent().trim();
+        assertTrue("Expected a released baseline, got " + baseline,
+            baseline.matches("[0-9]+\\.[0-9]+\\.[0-9]+(-.+)?") && !baseline.endsWith("-SNAPSHOT"));
         Set<String> problems = new TreeSet<>();
         for (File module : new File("..").listFiles(it -> it.getName().startsWith("docker-java") && new File(it, "src/main/java").exists())) {
             // Not released.
@@ -61,8 +65,8 @@ public class PackagingGuardrailIT {
             assertTrue("Build " + module.getName() + " first", report.exists());
             String version = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(report)
                 .getDocumentElement().getAttribute("oldVersion");
-            if (!version.matches("[0-9]+\\.[0-9]+\\.[0-9]+(-.+)?") || version.endsWith("-SNAPSHOT")) {
-                problems.add(module.getName() + " is compared with " + version);
+            if (!baseline.equals(version)) {
+                problems.add(module.getName() + " expected " + baseline + ", compared with " + version);
             }
         }
         assertEquals(Collections.emptySet(), problems);

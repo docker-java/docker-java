@@ -50,6 +50,7 @@
 	</developers>
 
 	<properties>
+		<japicmp.baseline>3.7.1</japicmp.baseline>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 		<jdk.debug>true</jdk.debug>
@@ -252,8 +253,7 @@
 							<dependency>
 								<groupId>com.github.docker-java</groupId>
 								<artifactId>${project.artifactId}</artifactId>
-								<!-- The latest release. Without a version the plugin looks below ours, which is 0, and compares nothing. -->
-								<version>RELEASE</version>
+								<version>${japicmp.baseline}</version>
 								<type>jar</type>
 							</dependency>
 						</oldVersion>
