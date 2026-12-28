@@ -14,20 +14,22 @@ def listed(names):
     return ', '.join(names[:20]) + (f' and {len(names) - 20} more' if len(names) > 20 else '')
 
 
-def failures(side):
-    return {k for k, t in side['tests'].items() if t['state'] == 'failed'} if side else set()
+def tests(side, state):
+    return {k for k, t in side['tests'].items() if t['state'] == state} if side else set()
 
 
 def outcome(evidence):
     category = evidence['category']
     if category == 'passed':
         return 0, None
-    names, baseline = failures(evidence['candidate']), failures(evidence['baseline'])
+    control = evidence['baseline'] if evidence['baseline'] and evidence['baseline']['complete'] else None
+    names, failed_too, passed = tests(evidence['candidate'], 'failed'), tests(control, 'failed'), tests(control, 'passed')
     title = 'title=Testcontainers ' + evidence['target']
-    parts = [('Fails only with this Docker Java' if evidence['baseline'] else 'Failed', sorted(names - baseline)),
-             ('Also fails with the published Docker Java', sorted(names & baseline))]
+    parts = [('Fails only with this Docker Java', sorted(names & passed)),
+             ('Also fails with the published Docker Java', sorted(names & failed_too)),
+             ('Failed, with no result from the published Docker Java', sorted(names - passed - failed_too))]
     failed = ''.join(f' {label}: {listed(k)}.' for label, k in parts if k)
-    shared = category == 'tc-upstream-baseline' and names and names <= baseline
+    shared = category == 'tc-upstream-baseline' and names and names <= failed_too
     return int(not shared), f'::{"warning" if shared else "error"} {title}::' + escape(f'{category}: {evidence["reason"]}{failed}')
 
 

@@ -440,17 +440,22 @@ class Outcome(unittest.TestCase):
                       baseline=result(['Foo#two']))
         evidence['candidate']['tests']['Bar#a\n::error::100%']=dict(state='failed')
         self.assertEqual(o.outcome(evidence),(1,'::error title=Testcontainers main::inconclusive: Why. '
-                         'Fails only with this Docker Java: Bar#a%0A::error::100%25, Foo#one. '
-                         'Also fails with the published Docker Java: Foo#two.'))
+                         'Fails only with this Docker Java: Foo#one. '
+                         'Also fails with the published Docker Java: Foo#two. '
+                         'Failed, with no result from the published Docker Java: Bar#a%0A::error::100%25.'))
 
     def test_shared_failures_warn(self):
         shared=result(['Foo#one'])
         evidence=dict(category='tc-upstream-baseline',reason='Why.',target='main',candidate=shared,baseline=shared)
         self.assertEqual(o.outcome(evidence),(0,'::warning title=Testcontainers main::tc-upstream-baseline: Why. '
                          'Also fails with the published Docker Java: Foo#one.'))
-        # Without a control there is nothing to compare with.
-        alone=dict(evidence,category='inconclusive',baseline=None)
-        self.assertEqual(o.outcome(alone),(1,'::error title=Testcontainers main::inconclusive: Why. Failed: Foo#one.'))
+        # Without a complete result from the control there is nothing to compare with.
+        missing,skipped=result(),result()
+        del missing['tests']['Foo#one']; skipped['tests']['Foo#one']['state']='skipped'
+        for baseline in (None,missing,skipped,result(complete=False),result(['Foo#one'],complete=False)):
+            self.assertEqual(o.outcome(dict(evidence,category='inconclusive',baseline=baseline)),
+                             (1,'::error title=Testcontainers main::inconclusive: Why. '
+                              'Failed, with no result from the published Docker Java: Foo#one.'))
         # The category alone is not enough.
         for candidate, baseline in [(result(),result()),(shared,result()),(shared,None)]:
             self.assertEqual(o.outcome(dict(evidence,candidate=candidate,baseline=baseline))[0],1)
