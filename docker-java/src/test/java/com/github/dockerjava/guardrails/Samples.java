@@ -2,6 +2,7 @@ package com.github.dockerjava.guardrails;
 
 import com.github.dockerjava.api.model.AuthConfig;
 import com.github.dockerjava.api.model.AuthConfigurations;
+import com.github.dockerjava.api.model.DockerObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -148,8 +149,9 @@ final class Samples {
             try {
                 Object[] arguments = Arrays.stream(constructor.getGenericParameterTypes()).map(it -> first(it, depth)).toArray();
                 Object bean = constructor.newInstance(arguments);
-                if (arguments.length == 0) {
-                    Object filled = constructor.newInstance();
+                boolean inner = type.isMemberClass() && !Modifier.isStatic(type.getModifiers());
+                if (arguments.length == (inner ? 1 : 0)) {
+                    Object filled = constructor.newInstance(arguments);
                     if (fill(filled, depth)) {
                         result.add(filled);
                     }
@@ -185,7 +187,12 @@ final class Samples {
 
     private static boolean fillFields(Object bean, int depth) {
         boolean filled = false;
-        for (Field field : bean.getClass().getDeclaredFields()) {
+        List<Field> fields = new ArrayList<>();
+        // DockerObject only has the raw values, which would hide that a property is lost.
+        for (Class<?> type = bean.getClass(); type != Object.class && type != DockerObject.class; type = type.getSuperclass()) {
+            fields.addAll(Arrays.asList(type.getDeclaredFields()));
+        }
+        for (Field field : fields) {
             if (Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers()) || field.isSynthetic()) {
                 continue;
             }

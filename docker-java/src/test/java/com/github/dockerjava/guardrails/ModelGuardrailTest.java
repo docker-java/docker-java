@@ -1,13 +1,16 @@
 package com.github.dockerjava.guardrails;
 
+import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonValue;
+import com.fasterxml.jackson.annotation.PropertyAccessor;
 import com.fasterxml.jackson.core.Version;
 import com.fasterxml.jackson.databind.BeanDescription;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.cfg.PackageVersion;
@@ -400,6 +403,13 @@ public class ModelGuardrailTest {
         Set<String> problems = new TreeSet<>();
         for (Object model : models) {
             Class<?> type = model.getClass();
+            // Some models come with values, which must not be mistaken for the one that is set below.
+            for (Field field : type.getDeclaredFields()) {
+                if (!field.getType().isPrimitive() && !Modifier.isStatic(field.getModifiers()) && !Modifier.isFinal(field.getModifiers())) {
+                    field.setAccessible(true);
+                    field.set(model, null);
+                }
+            }
             for (Field field : type.getDeclaredFields()) {
                 Method getter = getter(type, field);
                 if (getter == null || Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers())) {
@@ -457,6 +467,12 @@ public class ModelGuardrailTest {
         ObjectMapper withoutRawValues = new ObjectMapper()
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
+        // Looks at the fields and not at the annotations, to see what the JSON has lost.
+        ObjectMapper fields = new ObjectMapper()
+            .disable(MapperFeature.USE_ANNOTATIONS)
+            .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
+            .setVisibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.NONE)
+            .setVisibility(PropertyAccessor.FIELD, JsonAutoDetect.Visibility.ANY);
         Set<String> problems = new TreeSet<>();
         for (Class<?> type : apiClasses()) {
             if (!DockerObject.class.isAssignableFrom(type) && !Serializable.class.isAssignableFrom(type) || type.isInterface()
@@ -473,6 +489,13 @@ public class ModelGuardrailTest {
                     if (!written.equals(MAPPER.readTree(withoutRawValues.writeValueAsString(read)))) {
                         problems.add(name + " changes when it is written and read");
                     }
+                    JsonNode before = fields.valueToTree(models.get(i));
+                    JsonNode after = fields.valueToTree(read);
+                    before.fieldNames().forEachRemaining(field -> {
+                        if (!before.get(field).equals(after.get(field))) {
+                            problems.add(name + " loses " + field);
+                        }
+                    });
                 } catch (IOException | RuntimeException e) {
                     problems.add(name + " cannot be written and read");
                 }
@@ -602,7 +625,7 @@ public class ModelGuardrailTest {
     private static Method getter(Class<?> type, String property, Class<?> returnType) {
         for (Method method : type.getMethods()) {
             if (method.getParameterCount() == 0 && Primitives.wrap(method.getReturnType()) == Primitives.wrap(returnType) && !method.isBridge()
-                && method.getName().matches("(?i)(get|is|has)?" + Pattern.quote(property))) {
+                && method.getName().matches("(?i)(get|is|has)?" + Pattern.quote(property) + (returnType == Long.class ? "(Long)?" : ""))) {
                 return method;
             }
         }
