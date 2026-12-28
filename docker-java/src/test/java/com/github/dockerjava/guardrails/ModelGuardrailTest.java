@@ -96,7 +96,9 @@ public class ModelGuardrailTest {
     @Test
     public void everyResponseCanHoldWhatTheEngineApiDescribes() {
         assumeTrue("Older versions don't notice numbers that are too large for their field",
-            PackageVersion.VERSION.compareTo(new Version(2, 9, 0, null, null, null)) >= 0);
+            // Versions of different artifacts are not compared by their numbers.
+            PackageVersion.VERSION.compareTo(new Version(2, 9, 0, null,
+                PackageVersion.VERSION.getGroupId(), PackageVersion.VERSION.getArtifactId())) >= 0);
         Set<String> problems = new TreeSet<>();
         Set<Object> visited = new HashSet<>();
         for (Commands command : Commands.all()) {
@@ -597,14 +599,13 @@ public class ModelGuardrailTest {
      * Models are compared and logged by applications.
      */
     @Test
-    public void modelsHaveValueSemantics() {
+    public void modelsHaveValueSemantics() throws Exception {
         Set<String> problems = new TreeSet<>();
         for (Class<?> type : modelClasses()) {
-            for (String method : Arrays.asList("equals", "hashCode", "toString")) {
-                boolean implemented = Arrays.stream(type.getMethods())
-                    .anyMatch(it -> it.getName().equals(method) && it.getDeclaringClass() != Object.class);
-                if (!implemented) {
-                    problems.add(name(type) + " does not implement " + method);
+            for (Method method : Arrays.asList(Object.class.getMethod("equals", Object.class),
+                Object.class.getMethod("hashCode"), Object.class.getMethod("toString"))) {
+                if (type.getMethod(method.getName(), method.getParameterTypes()).getDeclaringClass() == Object.class) {
+                    problems.add(name(type) + " does not implement " + method.getName());
                 }
             }
         }
