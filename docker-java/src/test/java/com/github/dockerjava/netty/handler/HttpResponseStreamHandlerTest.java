@@ -77,12 +77,13 @@ public class HttpResponseStreamHandlerTest {
 
     @Test
     public void testReadIntoOffset() throws Exception {
-        HttpResponseInputStream inputStream = new HttpResponseInputStream();
         byte[] target = new byte[400];
 
-        inputStream.write(generateByteBuf());
-        assertEquals(100, inputStream.read(target, 0, 100));
-        assertEquals(156, inputStream.read(target, 100, 300));
+        try (HttpResponseInputStream inputStream = new HttpResponseInputStream()) {
+            inputStream.write(generateByteBuf());
+            assertEquals(100, inputStream.read(target, 0, 100));
+            assertEquals(156, inputStream.read(target, 100, 300));
+        }
 
         for (int i = 0; i < 256; i++) {
             assertEquals((byte) i, target[i]);
