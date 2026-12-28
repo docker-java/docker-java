@@ -13,7 +13,6 @@ CommitCmd body.containerId is not in the Engine API
 CommitCmd body.message is not in the Engine API
 CommitCmd body.repository is not in the Engine API
 CommitCmd body.tag is not in the Engine API
-CommitCmd: POST /commit has no query parameter m
 ConnectToNetworkCmd body.containerConfig is not in the Engine API
 CopyFileFromContainerCmd: there is no POST /v1.44/containers/initial-value/copy
 CopyFileFromContainerCmd: there is no POST /v1.44/containers/sample-value/copy
@@ -41,7 +40,6 @@ UpdateContainerCmd body.KernelMemory is not in the Engine API
 UpdateServiceCmd body.Mode.mode is not in the Engine API
 UpdateServiceCmd body.TaskTemplate.ContainerSpec.Duration is not in the Engine API
 UpdateServiceCmd body.TaskTemplate.ContainerSpec.Groups is a JSON STRING, the Engine API wants ARRAY
-UpdateSwarmCmd: POST /swarm/update has no query parameter rotateWorkertoken
 X-Registry-Auth.auth is not in the Engine API
 X-Registry-Auth.email is not in the Engine API
 X-Registry-Auth.identitytoken is not in the Engine API
