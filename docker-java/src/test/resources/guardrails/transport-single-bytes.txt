@@ -1,3 +1,0 @@
-netty over tcp: different content expected
-netty over tls: different content expected
-netty over unix: different content expected
