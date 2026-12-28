@@ -15,9 +15,7 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 /**
- * Docker's own specification of the Engine API, as published at
- * https://github.com/moby/moby/tree/master/api/docs. To update it, replace {@code engine-api/engine-api.yaml}
- * with a newer version, run the tests in this package and deal with what they report.
+ * See {@code engine-api/README.md} in the test resources for the specification and update instructions.
  */
 @SuppressWarnings("unchecked")
 final class EngineApi {
