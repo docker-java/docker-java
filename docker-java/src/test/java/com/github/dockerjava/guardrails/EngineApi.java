@@ -119,7 +119,7 @@ final class EngineApi {
                 || String.valueOf(queryParameter(queryParameter).get("description")).contains("several `" + queryParameter + "` parameters");
         }
 
-        private Schema queryParameterSchema(String name) {
+        Schema queryParameterSchema(String name) {
             return new Schema(map(queryParameter(name).get("schema")));
         }
 
@@ -133,6 +133,16 @@ final class EngineApi {
             throw new IllegalArgumentException(this + " has no query parameter " + name);
         }
 
+        /**
+         * @return whether there can be a body, which is not necessarily JSON
+         */
+        boolean hasRequestBody() {
+            return node.containsKey("requestBody");
+        }
+
+        /**
+         * @return null when there is no JSON body
+         */
         Schema requestBody() {
             return content(resolve(map(node.get("requestBody"))));
         }

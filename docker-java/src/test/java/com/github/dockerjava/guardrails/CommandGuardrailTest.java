@@ -2,6 +2,7 @@ package com.github.dockerjava.guardrails;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.dockerjava.api.async.ResultCallbackTemplate;
 import com.github.dockerjava.api.command.AsyncDockerCmd;
 import com.github.dockerjava.api.command.DockerCmd;
@@ -137,6 +138,37 @@ public class CommandGuardrailTest {
             }
         }
         Baseline.assertMatches("engine-api-requests", problems);
+    }
+
+    /**
+     * The version belongs into the path and nowhere else. By default there is none, then the daemon uses its own.
+     */
+    @Test
+    public void requestsWithoutApiVersionAreTheSame() throws Exception {
+        for (Commands command : Commands.all()) {
+            Commands unversioned = command.withoutApiVersion();
+            assertSameWithoutVersion(command.toString(), send(command, null), send(unversioned, null));
+            for (Method option : Samples.setters(command.type())) {
+                Object value = Commands.values(option).get(0);
+                // A stream can only be read once.
+                if (!(value instanceof InputStream)) {
+                    assertSameWithoutVersion(command + "#" + describe(option),
+                        send(command, option, new Object[] {value}), send(unversioned, option, new Object[] {value}));
+                }
+            }
+        }
+    }
+
+    private static void assertSameWithoutVersion(String name, Recorded versioned, Recorded unversioned) throws IOException {
+        String configs = unversioned.headers.get("X-Registry-Config");
+        if (configs != null) {
+            // Old daemons want the credentials in "configs", which the others take for a registry without credentials.
+            ObjectNode json = (ObjectNode) MAPPER.readTree(Base64.getUrlDecoder().decode(configs));
+            json.remove("configs");
+            assertEquals(name, MAPPER.readTree(Base64.getUrlDecoder().decode(versioned.headers.get("X-Registry-Config"))), json);
+            unversioned.headers.put("X-Registry-Config", versioned.headers.get("X-Registry-Config"));
+        }
+        assertEquals(name, versioned.toString().replaceFirst("/v" + Commands.API_VERSION + "/", "/"), unversioned.toString());
     }
 
     /**
@@ -292,6 +324,7 @@ public class CommandGuardrailTest {
                 "{\"status\":\"Already exists\"}",
                 "{\"status\":\"image: this image was pulled from a legacy registry.\"}",
                 "{\"status\":\"Already exists\"}\r\n\r\n{}\r\n{\"status\":\"Download complete\"}\r\n",
+                "{\"status\":\"Already exists\"}\r\n{}",
                 "{\"status\":\"something new\",\"progressDetail\":{\"current\":5000000000,\"total\":5000000000,\"new\":[]},\"new\":{}}",
                 "")) {
                 if (command.type().getSimpleName().matches("(Pull|Push)ImageCmd")
@@ -385,6 +418,9 @@ public class CommandGuardrailTest {
             if (value.matches("(?s).*%[0-9A-Fa-f]{2}.*") || value.startsWith("\"")) {
                 problems.add(command + ": query parameter " + name + " is encoded twice");
             }
+            if (!unknown.contains(name)) {
+                JsonConformance.checkText(command + " query parameter " + name, value, operation.queryParameterSchema(name), problems);
+            }
         }));
         if (request.query.containsKey("filters") && !MAPPER.readTree(request.query.get("filters").first()).isObject()) {
             problems.add(command + ": filters are not a JSON object");
@@ -392,14 +428,11 @@ public class CommandGuardrailTest {
 
         checkCredentials(request, problems);
 
-        if (request.jsonBody != null) {
-            JsonNode body = MAPPER.readTree(request.jsonBody);
-            EngineApi.Schema schema = operation.requestBody();
-            if (schema == null) {
-                problems.add(command + ": " + operation + " has no request body");
-            } else {
-                JsonConformance.check(command + " body", body, schema, problems);
-            }
+        EngineApi.Schema schema = operation.requestBody();
+        if (request.hasBody && (request.jsonBody == null ? !operation.hasRequestBody() : schema == null)) {
+            problems.add(command + ": " + operation + " has no request body");
+        } else if (request.jsonBody != null) {
+            JsonConformance.check(command + " body", MAPPER.readTree(request.jsonBody), schema, problems);
         }
     }
 

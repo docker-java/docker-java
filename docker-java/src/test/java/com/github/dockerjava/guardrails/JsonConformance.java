@@ -46,6 +46,21 @@ final class JsonConformance {
         }
     }
 
+    /**
+     * Compares a query parameter, which is always a text, with what the Engine API accepts.
+     */
+    static void checkText(String where, String text, Schema schema, Set<String> problems) {
+        Kind kind = schema.kind();
+        if (kind == Kind.INTEGER || kind == Kind.INTEGER_32 ? !text.matches("-?\\d+")
+            : kind == Kind.BOOLEAN && !text.matches("true|false|0|1")) {
+            problems.add(where + " is \"" + text + "\", the Engine API wants " + kind);
+        }
+        List<String> values = schema.enumValues();
+        if (!values.isEmpty() && !Samples.TEXT.equals(text) && !values.contains(text)) {
+            problems.add(where + " does not accept \"" + text + "\"");
+        }
+    }
+
     private static boolean isKind(JsonNode json, Kind kind) {
         switch (kind) {
             case OBJECT:
