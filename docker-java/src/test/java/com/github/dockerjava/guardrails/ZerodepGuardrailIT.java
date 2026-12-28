@@ -56,7 +56,7 @@ public class ZerodepGuardrailIT {
     /**
      * Classes that got lost or were relocated to the wrong place are only missed at runtime.
      */
-    @Test
+    @Test(timeout = 180_000)
     public void worksOnItsOwn() throws Exception {
         try (URLClassLoader loader = new URLClassLoader(consumerClassPath(), new SharedTypes())) {
             Class<?> type = loader.loadClass("com.github.dockerjava.zerodep.ZerodepDockerHttpClient$Builder");
