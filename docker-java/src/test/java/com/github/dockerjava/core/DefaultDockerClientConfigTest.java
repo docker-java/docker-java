@@ -222,6 +222,16 @@ public class DefaultDockerClientConfigTest {
         assertThat("Deserialized object mush match source object", deserialized, equalTo(EXAMPLE_CONFIG));
     }
 
+    @Test
+    public void serializableWithDockerConfigFile() {
+        DockerConfigFile dockerConfigFile = new DockerConfigFile();
+        dockerConfigFile.addAuthConfig(new AuthConfig().withRegistryAddress("registry.example.com").withUsername("user"));
+        DefaultDockerClientConfig config = new DefaultDockerClientConfig(URI.create("tcp://foo"), dockerConfigFile, "dockerConfig",
+            "apiVersion", "registryUrl", "registryUsername", "registryPassword", "registryEmail", null);
+
+        assertThat(SerializationUtils.clone(config), equalTo(config));
+    }
+
     @Test()
     public void testSslContextEmpty() {
         new DefaultDockerClientConfig(URI.create("tcp://foo"), new DockerConfigFile(), "dockerConfig", "apiVersion", "registryUrl", "registryUsername", "registryPassword", "registryEmail",
