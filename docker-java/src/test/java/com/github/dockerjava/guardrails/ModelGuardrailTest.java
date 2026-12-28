@@ -1,6 +1,7 @@
 package com.github.dockerjava.guardrails;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.core.Version;
 import com.fasterxml.jackson.databind.BeanDescription;
@@ -41,6 +42,7 @@ import org.junit.Test;
 import java.io.IOException;
 import java.io.Serializable;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -181,7 +183,7 @@ public class ModelGuardrailTest {
     }
 
     /**
-     * @return nothing, unless the class cannot be read without some of its properties
+     * @return only the properties that the class cannot be read without, usually none
      */
     private static ObjectNode mandatoryProperties(Function<JsonNode, Object> reader, Map<String, Schema> properties) {
         ObjectNode json = JSON.objectNode();
@@ -189,6 +191,14 @@ public class ModelGuardrailTest {
             reader.apply(json);
         } catch (RuntimeException e) {
             properties.forEach((name, schema) -> json.set(name, examples(schema, 0).get(1)));
+            for (String name : properties.keySet()) {
+                JsonNode example = json.remove(name);
+                try {
+                    reader.apply(json);
+                } catch (RuntimeException needed) {
+                    json.set(name, example);
+                }
+            }
         }
         return json;
     }
@@ -613,7 +623,8 @@ public class ModelGuardrailTest {
         }
         for (Class<?> current = type; current != null; current = current.getSuperclass()) {
             for (Method method : current.getDeclaredMethods()) {
-                if (method.isAnnotationPresent(JsonCreator.class) || method.isAnnotationPresent(JsonValue.class)) {
+                if (method.isAnnotationPresent(JsonValue.class)
+                    || method.isAnnotationPresent(JsonCreator.class) && !hasNamedParameters(method)) {
                     return false;
                 }
             }
@@ -631,11 +642,19 @@ public class ModelGuardrailTest {
             return false;
         }
         for (Constructor<?> constructor : type.getDeclaredConstructors()) {
-            if (constructor.getParameterCount() == 0) {
+            if (constructor.getParameterCount() == 0
+                || constructor.isAnnotationPresent(JsonCreator.class) && hasNamedParameters(constructor)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * @return whether a creator gets JSON properties, and not a text or the whole object
+     */
+    private static boolean hasNamedParameters(Executable creator) {
+        return Arrays.stream(creator.getParameters()).allMatch(it -> it.isAnnotationPresent(JsonProperty.class));
     }
 
     private static List<Class<?>> modelClasses() {
