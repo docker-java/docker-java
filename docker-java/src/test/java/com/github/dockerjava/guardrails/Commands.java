@@ -58,10 +58,19 @@ final class Commands {
 
     private final Method factory;
     private final Object[] arguments;
+    private final String apiVersion;
 
-    private Commands(Method factory, Object[] arguments) {
+    private Commands(Method factory, Object[] arguments, String apiVersion) {
         this.factory = factory;
         this.arguments = arguments;
+        this.apiVersion = apiVersion;
+    }
+
+    /**
+     * @return the same command of a client that was not told which API version to use, which is the default
+     */
+    Commands withoutApiVersion() {
+        return new Commands(factory, arguments, null);
     }
 
     static List<Commands> all() {
@@ -80,7 +89,7 @@ final class Commands {
                 for (int i = 0; i < arguments.length; i++) {
                     arguments[i] = i == 0 ? first : argument(method.getParameterTypes()[i]).get(0);
                 }
-                commands.add(new Commands(method, arguments));
+                commands.add(new Commands(method, arguments, API_VERSION));
             }
         }
         return commands;
@@ -127,6 +136,8 @@ final class Commands {
         switch (option.getName()) {
             case "withUntilFilter":
                 return Collections.singletonList("10m");
+            case "withCpushares":
+                return Collections.singletonList("7");
             case "withDockerfile":
                 return Collections.singletonList(new File(OTHER_DIRECTORY, "Dockerfile"));
             case "withHostResource":
@@ -216,7 +227,7 @@ final class Commands {
                 .withDockerTlsVerify(false)
                 .withDockerConfig(BUILD_CONTEXT.getPath())
                 .withRegistryUsername("user").withRegistryPassword(PASSWORD)
-                .withApiVersion(API_VERSION)
+                .withApiVersion(apiVersion)
                 .build(),
             httpClient
         );
