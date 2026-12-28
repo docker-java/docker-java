@@ -24,7 +24,7 @@ import com.github.dockerjava.api.command.UpdateSwarmCmd;
 import com.github.dockerjava.api.command.UpdateSwarmNodeCmd;
 import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.Identifier;
-import com.github.dockerjava.core.DefaultDockerClientConfig;
+import com.github.dockerjava.core.ConfigFixture;
 import com.github.dockerjava.core.DockerClientImpl;
 import org.apache.commons.io.IOUtils;
 
@@ -222,7 +222,7 @@ final class Commands {
      */
     DockerCmd<?> createIncomplete(RecordingDockerHttpClient httpClient) {
         DockerClient client = DockerClientImpl.getInstance(
-            DefaultDockerClientConfig.createDefaultConfigBuilder()
+            ConfigFixture.builder(new File("/does/not/exist"))
                 .withDockerHost("tcp://localhost:2375")
                 .withDockerTlsVerify(false)
                 .withDockerConfig(BUILD_CONTEXT.getPath())
