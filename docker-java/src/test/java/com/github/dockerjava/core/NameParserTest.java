@@ -30,6 +30,13 @@ public class NameParserTest {
         NameParser.validateRepoName("namespace/repository.with.dots");
         NameParser.validateRepoName("namespace_with_underscores/repository");
         NameParser.validateRepoName("namespace/repository_with_underscores");
+        NameParser.validateRepoName("namespace/two__underscores");
+        NameParser.validateRepoName("namespace/many---dashes");
+    }
+
+    @Test(expected = InvalidRepositoryNameException.class)
+    public void testValidateRepoNameWithThreeUnderscores() throws Exception {
+        NameParser.validateRepoName("repo___sitory");
     }
 
     @Test(expected = InvalidRepositoryNameException.class)
