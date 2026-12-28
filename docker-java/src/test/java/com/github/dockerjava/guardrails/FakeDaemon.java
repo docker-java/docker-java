@@ -30,6 +30,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * A minimal HTTP server that speaks over TCP, TLS or a Unix socket, for behaviour that a real daemon shows only now and then.
@@ -76,6 +77,7 @@ final class FakeDaemon implements Closeable {
     private final ServerSocket server;
     private final URI uri;
     private final Set<Socket> connections = ConcurrentHashMap.newKeySet();
+    private final AtomicInteger acceptedConnections = new AtomicInteger();
     private final Handler handler;
 
     FakeDaemon(Endpoint endpoint, Handler handler) throws IOException {
@@ -109,6 +111,13 @@ final class FakeDaemon implements Closeable {
         return uri;
     }
 
+    /**
+     * @return how many connections there were in total
+     */
+    int acceptedConnections() {
+        return acceptedConnections.get();
+    }
+
     int openConnections() {
         return connections.size();
     }
@@ -122,6 +131,7 @@ final class FakeDaemon implements Closeable {
                 return;
             }
             connections.add(socket);
+            acceptedConnections.incrementAndGet();
             if (server.isClosed()) {
                 // Maybe too late for close() to see this connection.
                 close(socket);

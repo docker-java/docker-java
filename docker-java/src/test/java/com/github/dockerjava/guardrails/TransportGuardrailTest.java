@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.async.ResultCallback;
+import com.github.dockerjava.api.command.ListContainersCmd;
 import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.model.Frame;
 import com.github.dockerjava.core.DefaultDockerClientConfig;
@@ -235,15 +236,20 @@ public class TransportGuardrailTest {
             FakeDaemon.respond(out, 200, "application/json", "[]".getBytes(UTF_8));
             return true;
         }, (client, daemon) -> {
-            client.listContainersCmd().withLabelFilter(Collections.singletonList(label)).exec();
+            ListContainersCmd cmd = client.listContainersCmd().withLabelFilter(Collections.singletonList(label));
+            cmd.exec();
+            // Nothing of the first request may be left in the second one.
+            cmd.exec();
 
-            FakeDaemon.Request request = daemon.requests.get(0);
-            assertEquals("one Host header", 1, request.headers.get("Host").size());
-            String[] target = request.target.split("\\?");
-            assertEquals("/v" + API_VERSION + "/containers/json", target[0]);
-            String filters = Arrays.stream(target[1].split("&")).filter(it -> it.startsWith("filters=")).findFirst().get();
-            JsonNode json = new ObjectMapper().readTree(URLDecoder.decode(filters.substring("filters=".length()), "UTF-8"));
-            assertEquals(label, json.path("label").path(0).asText());
+            assertEquals(2, daemon.requests.size());
+            for (FakeDaemon.Request request : daemon.requests) {
+                assertEquals("one Host header", 1, request.headers.get("Host").size());
+                String[] target = request.target.split("\\?");
+                assertEquals("/v" + API_VERSION + "/containers/json", target[0]);
+                String filters = Arrays.stream(target[1].split("&")).filter(it -> it.startsWith("filters=")).findFirst().get();
+                JsonNode json = new ObjectMapper().readTree(URLDecoder.decode(filters.substring("filters=".length()), "UTF-8"));
+                assertEquals(label, json.path("label").path(0).asText());
+            }
         });
     }
 
@@ -420,6 +426,20 @@ public class TransportGuardrailTest {
                 client.pauseContainerCmd("container").exec();
                 waitUntil(daemon, "connection dropped", () -> daemon.openConnections() == 0);
             }
+        });
+    }
+
+    /**
+     * New connections are slow, above all with TLS.
+     */
+    @Test
+    public void connectionsAreReused() throws Exception {
+        onEveryTransport("connection-reuse", EMPTY_JSON, (client, daemon) -> {
+            for (int i = 0; i < 20; i++) {
+                client.infoCmd().exec();
+            }
+            int connections = daemon.acceptedConnections();
+            assertTrue(connections + " connections for 20 requests", connections <= 5);
         });
     }
 
