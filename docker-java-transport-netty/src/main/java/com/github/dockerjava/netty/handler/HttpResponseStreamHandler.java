@@ -62,7 +62,12 @@ public class HttpResponseStreamHandler extends SimpleChannelInboundHandler<ByteB
                     return;
                 }
                 while (current != null) {
-                    lock.wait();
+                    try {
+                        lock.wait();
+                    } catch (InterruptedException e) {
+                        byteBuf.release();
+                        throw e;
+                    }
 
                     if (closed) {
                         byteBuf.release();

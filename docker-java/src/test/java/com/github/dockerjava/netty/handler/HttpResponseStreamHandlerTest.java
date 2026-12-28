@@ -16,6 +16,7 @@ import java.util.concurrent.CountDownLatch;
 
 import static com.github.dockerjava.netty.handler.HttpResponseStreamHandler.HttpResponseInputStream;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -129,6 +130,19 @@ public class HttpResponseStreamHandlerTest {
         writer.join();
         assertEquals(0, buffer.refCnt());
         assertEquals(0, blocked.refCnt());
+    }
+
+    @Test
+    public void testInterruptedWriteReleasesBuffer() throws Exception {
+        try (HttpResponseInputStream inputStream = new HttpResponseInputStream()) {
+            ByteBuf blocked = generateByteBuf();
+            inputStream.write(generateByteBuf());
+
+            // the second write has to wait until the first buffer is read
+            Thread.currentThread().interrupt();
+            assertThrows(InterruptedException.class, () -> inputStream.write(blocked));
+            assertEquals(0, blocked.refCnt());
+        }
     }
 
     @Test(expected = IOException.class)
