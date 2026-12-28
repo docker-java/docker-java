@@ -404,30 +404,13 @@ public class InputGuardrailTest {
 
         Set<String> problems = new TreeSet<>();
         for (int fragment : new int[] {1, 3, 7, 8, 1000, 1_000_000}) {
-            List<Frame> frames = new ArrayList<>();
-            RecordingDockerHttpClient httpClient = new RecordingDockerHttpClient(200, "") {
-                @Override
-                InputStream body() {
-                    return new Fragments(stream.toByteArray(), fragment);
-                }
-            };
-            client(httpClient).logContainerCmd("container").withStdOut(true).exec(new ResultCallback.Adapter<Frame>() {
-                @Override
-                public void onNext(Frame frame) {
-                    frames.add(frame);
-                }
-            }).awaitCompletion();
-            if (!Arrays.equals(expected.toByteArray(), concatenate(frames))) {
+            byte[] actual = concatenate(readOutput(new Fragments(stream.toByteArray(), fragment)));
+            if (!Arrays.equals(expected.toByteArray(), actual)) {
                 problems.add("fragments of " + fragment);
             }
 
-            frames.clear();
-            FrameReader reader = new FrameReader(new Fragments(stream.toByteArray(), fragment));
-            Frame frame;
-            while ((frame = reader.readFrame()) != null) {
-                frames.add(frame);
-            }
-            assertArrayEquals("FrameReader, fragments of " + fragment, expected.toByteArray(), concatenate(frames));
+            actual = concatenate(readOutputWithFrameReader(new Fragments(stream.toByteArray(), fragment)));
+            assertArrayEquals("FrameReader, fragments of " + fragment, expected.toByteArray(), actual);
         }
         Baseline.assertMatches("container-output", problems);
     }
@@ -443,16 +426,45 @@ public class InputGuardrailTest {
      */
     @Test
     public void terminalOutputSurvivesAnyFragmentation() throws Exception {
-        String text = String.join("\r\n", Collections.nCopies(500, "\u001b[1mtext\u001b[0m"));
-        for (int fragment : new int[] {1, 3, 8, 1000}) {
-            List<Frame> frames = new ArrayList<>();
-            FrameReader reader = new FrameReader(new Fragments(text.getBytes(UTF_8), fragment));
-            Frame frame;
-            while ((frame = reader.readFrame()) != null) {
+        Set<String> problems = new TreeSet<>();
+        // Seven bytes are less than the header of a frame.
+        for (String text : new String[] {"x", "$ exit\n", String.join("\r\n", Collections.nCopies(500, "\u001b[1mtext\u001b[0m"))}) {
+            for (int fragment : new int[] {1, 3, 8, 1000}) {
+                byte[] bytes = text.getBytes(UTF_8);
+                assertArrayEquals(bytes, concatenate(readOutput(new Fragments(bytes, fragment))));
+                if (!Arrays.equals(bytes, concatenate(readOutputWithFrameReader(new Fragments(bytes, fragment))))) {
+                    problems.add("FrameReader loses " + bytes.length + " bytes");
+                }
+            }
+        }
+        Baseline.assertMatches("terminal-output", problems);
+    }
+
+    private List<Frame> readOutput(InputStream output) throws Exception {
+        List<Frame> frames = new ArrayList<>();
+        RecordingDockerHttpClient httpClient = new RecordingDockerHttpClient(200, "") {
+            @Override
+            InputStream body() {
+                return output;
+            }
+        };
+        client(httpClient).logContainerCmd("container").withStdOut(true).exec(new ResultCallback.Adapter<Frame>() {
+            @Override
+            public void onNext(Frame frame) {
                 frames.add(frame);
             }
-            assertEquals(text, new String(concatenate(frames), UTF_8));
+        }).awaitCompletion();
+        return frames;
+    }
+
+    private static List<Frame> readOutputWithFrameReader(InputStream output) throws IOException {
+        List<Frame> frames = new ArrayList<>();
+        FrameReader reader = new FrameReader(output);
+        Frame frame;
+        while ((frame = reader.readFrame()) != null) {
+            frames.add(frame);
         }
+        return frames;
     }
 
     private static byte[] concatenate(List<Frame> frames) {
