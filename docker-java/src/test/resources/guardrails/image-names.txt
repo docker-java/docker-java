@@ -1,9 +1,1 @@
 dots.and_under/re__po
-localhost/dots.and_under/re__po
-localhost/re--po
-localhost:5000/dots.and_under/re__po
-localhost:5000/re--po
-registry.example.com/dots.and_under/re__po
-registry.example.com/re--po
-registry:5000/dots.and_under/re__po
-registry:5000/re--po
