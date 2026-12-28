@@ -1,12 +1,13 @@
 # Testcontainers compatibility
 
-The optional **Testcontainers compatibility** workflow runs on a daily schedule, via manual dispatch, and on relevant pull requests and `main` pushes. It runs two independent checks against the latest stable Testcontainers Java release and its default branch (`main`). Both run `:testcontainers:test` and `:testcontainers:jarFileTest` without excluding tests, leaving lint, doc, and API-compat tasks out of scope. Existing required checks are unchanged. Each run writes a GitHub Actions job summary and uploads `tc-compat-release` and `tc-compat-main` artifacts.
+The optional **Testcontainers compatibility** workflow runs on a daily schedule, via manual dispatch, and on relevant pull requests and `main` pushes. It runs two independent checks against the latest stable Testcontainers Java release and its default branch (`main`). Both run `:testcontainers:test` and `:testcontainers:jarFileTest`, leaving lint, doc, and API-compat tasks out of scope. Existing required checks are unchanged. Each run writes a GitHub Actions job summary and uploads `tc-compat-release` and `tc-compat-main` artifacts.
 
 ## How candidate vs. control works
 
 - **Candidate**: `build-docker-java.sh` exports the exact committed `HEAD` as `0.0.0-tccompat.<sha12>`, builds it into an isolated Maven repo while skipping Maven tests, and writes a SHA-256 manifest. A Gradle init script routes all `com.github.docker-java` modules and platforms, including shaded configurations, exclusively to that repo before project evaluation. Missing artifacts fail resolution.
 - **Control (baseline)**: Runs on the same Testcontainers commit, JDK, Docker daemon, and runner using the published Docker Java BOM version extracted from Testcontainers' core build file. Unrecognized wiring fails closed.
-- **Isolation**: `CI` is unset to disable upstream test retries, and `--no-build-cache` is passed to expose flakes.
+- **Isolation**: `CI` is unset for Gradle to disable upstream test retries, and `--no-build-cache` is passed to expose flakes.
+- **Skipped tests**: `CI=true` is set for the test processes, so Testcontainers skips its Docker Model Runner tests as it does in its own CI. `JarFileShadingTest.testMetaInf` is excluded for Testcontainers 2.0.5 only, because that version rejects the `META-INF/LICENSE.md` added by Bouncy Castle 1.86 and newer. Both apply to the candidate and the control.
 
 ## Artifact and shaded-core verification
 
