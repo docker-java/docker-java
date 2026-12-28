@@ -1,6 +1,7 @@
 package com.github.dockerjava.guardrails;
 
 import org.newsclub.net.unix.AFUNIXServerSocket;
+import org.newsclub.net.unix.AFUNIXSocket;
 import org.newsclub.net.unix.AFUNIXSocketAddress;
 
 import javax.net.ssl.SSLServerSocket;
@@ -42,7 +43,10 @@ final class FakeDaemon implements Closeable {
          * @return those that work here, not all transports support Unix sockets on Windows
          */
         static Set<Endpoint> available() {
-            return System.getProperty("os.name").startsWith("Windows") ? EnumSet.of(TCP, TLS) : EnumSet.allOf(Endpoint.class);
+            if (System.getProperty("os.name").startsWith("Windows") || !AFUNIXSocket.isSupported()) {
+                return EnumSet.of(TCP, TLS);
+            }
+            return EnumSet.allOf(Endpoint.class);
         }
     }
 

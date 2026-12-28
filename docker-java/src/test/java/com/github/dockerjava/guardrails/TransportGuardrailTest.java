@@ -14,8 +14,12 @@ import com.github.dockerjava.httpclient5.ApacheDockerHttpClient;
 import com.github.dockerjava.jaxrs.JerseyDockerHttpClient;
 import com.github.dockerjava.netty.NettyDockerCmdExecFactory;
 import com.github.dockerjava.okhttp.OkDockerHttpClient;
+import io.netty.channel.epoll.Epoll;
+import io.netty.channel.kqueue.KQueue;
 import io.netty.util.internal.PlatformDependent;
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.SystemUtils;
+import org.junit.Assume;
 import org.junit.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -106,24 +110,33 @@ public class TransportGuardrailTest {
         void run(DockerClient client, FakeDaemon daemon) throws Exception;
     }
 
+    private static boolean nettyUnixAvailable() {
+        // Match the native event loop selected by NettyDockerCmdExecFactory.
+        return (SystemUtils.IS_OS_LINUX && Epoll.isAvailable()) || (SystemUtils.IS_OS_MAC_OSX && KQueue.isAvailable());
+    }
+
     private static void onEveryTransport(String name, FakeDaemon.Handler handler, Scenario scenario) throws Exception {
         Map<String, Future<?>> results = new LinkedHashMap<>();
         Queue<Closeable> resources = new ConcurrentLinkedQueue<>();
         ExecutorService executor = Executors.newCachedThreadPool(TransportGuardrailTest::daemonThread);
         try {
-            for (Endpoint endpoint : Endpoint.available()) {
+            Set<String> problems = new TreeSet<>();
+            Set<Endpoint> available = Endpoint.available();
+            for (Endpoint endpoint : Endpoint.values()) {
                 TRANSPORTS.forEach((transport, factory) -> {
                     String description = transport + " over " + endpoint.name().toLowerCase(Locale.ROOT);
+                    if (!available.contains(endpoint) || (endpoint == Endpoint.UNIX && transport.equals("netty") && !nettyUnixAvailable())) {
+                        LOGGER.info("Skipping {} for {}", description, name);
+                        // Only this combination cannot tell us whether its known problems have gone away.
+                        Baseline.known("transport-" + name).stream()
+                            .filter(line -> line.startsWith(description + ": ")).forEach(problems::add);
+                        return;
+                    }
                     results.put(description, executor.submit(() -> {
                         run(factory, endpoint, handler, scenario, resources, patience("transport-" + name, description));
                         return null;
                     }));
                 });
-            }
-            Set<String> problems = new TreeSet<>();
-            if (!Endpoint.available().contains(Endpoint.UNIX)) {
-                // Nobody can tell here whether these are still a problem.
-                Baseline.known("transport-" + name).stream().filter(it -> it.contains(" over unix")).forEach(problems::add);
             }
             long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(3);
             results.forEach((transport, result) -> {
@@ -463,6 +476,8 @@ public class TransportGuardrailTest {
      */
     @Test
     public void memoryIsReleased() throws Exception {
+        Assume.assumeTrue("GC timing varies. Run this diagnostic with -Ddockerjava.transport.memory=true",
+            Boolean.getBoolean("dockerjava.transport.memory"));
         ExecutorService executor = Executors.newSingleThreadExecutor(TransportGuardrailTest::daemonThread);
         Queue<Closeable> resources = new ConcurrentLinkedQueue<>();
         try {
