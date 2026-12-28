@@ -28,6 +28,8 @@ final class JsonConformance {
         if (json.isArray()) {
             json.forEach(item -> check(where + "[]", item, schema.items(), problems));
         } else if (json.isObject()) {
+            schema.requiredProperties().stream().filter(name -> !json.has(name))
+                .forEach(name -> problems.add(where + "." + name + " is missing, but required in the Engine API"));
             Map<String, Schema> properties = schema.properties();
             json.fields().forEachRemaining(field -> {
                 if (properties.containsKey(field.getKey())) {
