@@ -63,4 +63,6 @@ The tests in `com.github.dockerjava.guardrails` look for the kinds of bugs that 
 
 When one fails, its message lists the new problems. Fix them. The files in `docker-java/src/test/resources/guardrails` list the problems that existed when the checks were added, and the few differences that are intended. When you fix one of those, the check asks you to remove its line. Add a line only for an intended difference.
 
-To support a newer Docker version, replace `docker-java/src/test/resources/engine-api/engine-api.yaml` with the file `api/docs/v1.<version>.yaml` from [moby/moby](https://github.com/moby/moby/tree/master/api/docs). Only shorten the example keys in it to `SWMKEY-1-example`, because GitHub takes them for real secrets and rejects the push.
+The command tests record requests with API version 1.44 and check the `/v1.44/` prefix.
+They strip that prefix to match operations against the [Engine API 1.57 fixture](docker-java/src/test/resources/engine-api/README.md).
+Differences can reflect changes between API versions. These checks do not establish a minimum daemon version.
