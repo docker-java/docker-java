@@ -101,13 +101,14 @@ def reproduced_deltas(c, b, cc, bc):
                   and len(bc['tests'][k].get('instances', [bc['tests'][k]])) == 1)
 
 
-def unrepeated(c, b, cc):
+def unrepeated(c, b, cc, bc):
     """Whether every candidate-only failure passed when the candidate ran it again."""
     delta = failed(c) - failed(b)
-    if not delta or not cc or not cc['complete']:
+    if not delta or not all(s and s['complete'] for s in (cc, bc)):
         return False
     return all(b['tests'].get(k, {}).get('state') == 'passed'
                and cc['tests'].get(k, {}).get('state') == 'passed'
+               and all(len(s['tests'][k].get('instances', [None])) == 1 for s in (c, b, cc))
                and len({s['tests'][k].get('task') for s in (c, b, cc)}) == 1 for k in delta)
 
 
@@ -126,7 +127,7 @@ def classify(c, b, cc=None, bc=None):
     if cf and cf <= bf:
         return 'tc-upstream-baseline', 'All candidate failures also occur with the published pinned baseline.'
     delta = cf - bf
-    if unrepeated(c, b, cc):
+    if unrepeated(c, b, cc, bc):
         return 'flaky', 'Candidate-only failures passed when the candidate ran them again.'
     if bf - cf:
         return 'inconclusive', 'Mixed signals: baseline also has failures absent from candidate.'

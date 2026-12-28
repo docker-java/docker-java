@@ -259,6 +259,12 @@ class ConfirmationAttribution(unittest.TestCase):
                 self.assertNotIn(a.classify(both,b,rerun,b)[0],o.TOLERATED)
         missing=result(); del missing['tests']['Foo#two']
         self.assertNotIn(a.classify(both,b,missing,b)[0],o.TOLERATED)
+        for rerun in (None,result(complete=False)):
+            self.assertNotIn(a.classify(both,b,b,rerun)[0],o.TOLERATED)
+        duplicate=copy.deepcopy(b); entry=duplicate['tests']['Foo#one']
+        entry['instances']=[dict(entry,state='skipped'),entry.copy()]
+        self.assertNotIn(a.classify(both,b,duplicate,b)[0],o.TOLERATED)
+        self.assertNotIn(a.classify(both,duplicate,b,b)[0],o.TOLERATED)
         skipped=copy.deepcopy(b); skipped['tests']['Foo#one']['state']='skipped'
         self.assertNotIn(a.classify(both,skipped,b,b)[0],o.TOLERATED)
         self.assertNotIn(a.classify(both,result(complete=False),b,b)[0],o.TOLERATED)
@@ -424,7 +430,8 @@ class WorkflowFailurePolicy(unittest.TestCase):
                                      ('docker-java-regression',False),('inconclusive',False),('environment',False)]:
                 failures=[] if category=='passed' else ['Foo#one']
                 (folder/'evidence.json').write_text(json.dumps(dict(
-                    category=category,reason='why',target='main',candidate=result(failures))))
+                    category=category,reason='why',target='main',candidate=result(failures),
+                    baseline=result(failures if category=='tc-upstream-baseline' else []))))
                 final=run('success')
                 self.assertEqual(final.returncode==0,passes,category)
                 self.assertEqual('Foo#one' in final.stdout,bool(failures),category)
@@ -433,16 +440,17 @@ class WorkflowFailurePolicy(unittest.TestCase):
 
 class Outcome(unittest.TestCase):
     def test_warning_is_one_line(self):
-        evidence=dict(category='flaky',reason='why',target='main',candidate=result(['Foo#one']))
+        evidence=dict(category='flaky',reason='why',target='main',candidate=result(['Foo#one','Foo#two']),
+                      baseline=result(['Foo#two']))
         evidence['candidate']['tests']['Bar#a\n::error::100%']=dict(state='failed')
         code,message=o.outcome(evidence)
         self.assertEqual(code,0)
         self.assertNotIn('\n',message)
-        self.assertIn('Bar#a%0A::error::100%25, Foo#one',message)
-        self.assertTrue(message.startswith('::warning title=Testcontainers main::2 test(s) '))
+        self.assertEqual(message,'::warning title=Testcontainers main::Failed once and passed when run again: '
+                         'Bar#a%0A::error::100%25, Foo#one. Also fails with the published Docker Java: Foo#two')
 
     def test_tolerated_category_without_failures_is_red(self):
-        self.assertEqual(o.outcome(dict(category='flaky',reason='why',target='main',candidate=result()))[0],1)
+        self.assertEqual(o.outcome(dict(category='flaky',reason='why',target='main',candidate=result(),baseline=result()))[0],1)
 
 
 class CommittedSource(unittest.TestCase):

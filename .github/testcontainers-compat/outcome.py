@@ -5,28 +5,33 @@ import json
 from pathlib import Path
 import sys
 
-TOLERATED = {
-    'flaky': 'failed once and passed when run again',
-    'tc-upstream-baseline': 'also fail with the published Docker Java',
-}
+TOLERATED = {'flaky', 'tc-upstream-baseline'}
 
 
 def escape(text):
     return text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
 
 
+def listed(names):
+    return ', '.join(names[:20]) + (f' and {len(names) - 20} more' if len(names) > 20 else '')
+
+
+def failures(side):
+    return {k for k, t in side['tests'].items() if t['state'] == 'failed'} if side else set()
+
+
 def outcome(evidence):
     category = evidence['category']
-    tests = evidence['candidate']['tests']
-    names = sorted(k for k, t in tests.items() if t['state'] == 'failed')
     if category == 'passed':
         return 0, None
-    listed = ', '.join(names[:20]) + (f' and {len(names) - 20} more' if len(names) > 20 else '')
+    names, baseline = failures(evidence['candidate']), failures(evidence['baseline'])
+    title = 'title=Testcontainers ' + evidence['target']
     if category in TOLERATED and names:
-        return 0, '::warning title=Testcontainers %s::%s' % (
-            evidence['target'], escape(f'{len(names)} test(s) {TOLERATED[category]}: {listed}'))
-    return 1, '::error title=Testcontainers %s::%s' % (
-        evidence['target'], escape(f'{category}: {evidence["reason"]}' + (f' Failed: {listed}' if names else '')))
+        parts = [('Failed once and passed when run again', sorted(names - baseline)),
+                 ('Also fails with the published Docker Java', sorted(names & baseline))]
+        return 0, f'::warning {title}::' + escape('. '.join(f'{label}: {listed(k)}' for label, k in parts if k))
+    failed = f' Failed: {listed(sorted(names))}' if names else ''
+    return 1, f'::error {title}::' + escape(f'{category}: {evidence["reason"]}{failed}')
 
 
 def main():
