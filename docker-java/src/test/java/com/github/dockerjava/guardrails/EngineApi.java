@@ -93,10 +93,18 @@ final class EngineApi {
         }
 
         Set<String> queryParameters() {
+            return queryParameters(false);
+        }
+
+        Set<String> requiredQueryParameters() {
+            return queryParameters(true);
+        }
+
+        private Set<String> queryParameters(boolean onlyRequired) {
             Set<String> names = new TreeSet<>();
             for (Object parameter : list(node.get("parameters"))) {
                 Map<String, Object> resolved = resolve(map(parameter));
-                if ("query".equals(resolved.get("in"))) {
+                if ("query".equals(resolved.get("in")) && (!onlyRequired || Boolean.TRUE.equals(resolved.get("required")))) {
                     names.add((String) resolved.get("name"));
                 }
             }
