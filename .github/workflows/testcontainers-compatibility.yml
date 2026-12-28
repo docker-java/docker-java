@@ -164,7 +164,7 @@ jobs:
           if [[ -d $WORK/suite/baseline ]]; then args+=(--baseline-dir "$WORK/suite/baseline"); fi
           if [[ -d $WORK/confirm ]]; then args+=(--confirm-dir "$WORK/confirm"); fi
           python3 -I .github/testcontainers-compat/analyze.py --target "$TARGET" --candidate-dir "$WORK/suite/candidate" --refs "$WORK/refs.json" --candidate-json "$CANDIDATE_JSON" --out "$WORK/analysis" "${args[@]}"
-          cat "$WORK/analysis/diagnostic.md" >> "$GITHUB_STEP_SUMMARY"
+          tee -a "$GITHUB_STEP_SUMMARY" < "$WORK/analysis/diagnostic.md"
           for name in java.txt gradle.txt docker.json; do
             printf '\n<details><summary>%s</summary>\n\n```text\n' "$name" >> "$GITHUB_STEP_SUMMARY"
             cat "$WORK/suite/candidate/$name" >> "$GITHUB_STEP_SUMMARY" || true

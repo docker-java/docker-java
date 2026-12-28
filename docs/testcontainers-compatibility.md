@@ -82,4 +82,4 @@ The job turns green only when the candidate tests and provenance verification pa
 - `tc-upstream-baseline`: Verified candidate failures are a subset of completed baseline failures (shared failure only).
 - `inconclusive`: Ambiguous or incomplete outcomes, including missing, incomplete, or unverified control, unreproduced or mixed deltas, ambiguous repeated JUnit IDs, or candidate-only compile errors.
 
-Read `diagnostic.md` first, then inspect `verification.log`, `gradle.log`, and `evidence.json`. Use the failure fingerprint to match repeated results when drafting an issue for review.
+Read `diagnostic.md` first (it is also printed in the log of the "Analyze and summarize" step), then inspect `verification.log`, `gradle.log`, and `evidence.json`. Use the failure fingerprint to match repeated results when drafting an issue for review.
