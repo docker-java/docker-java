@@ -414,6 +414,9 @@ public class CommandGuardrailTest {
         Set<String> unknown = new TreeSet<>(request.query.keySet());
         unknown.removeAll(operation.queryParameters());
         unknown.forEach(name -> problems.add(command + ": " + operation + " has no query parameter " + name));
+        Set<String> missing = operation.requiredQueryParameters();
+        missing.removeAll(request.query.keySet());
+        missing.forEach(name -> problems.add(command + ": " + operation + " needs the query parameter " + name));
 
         for (String name : request.query.keySet()) {
             if (request.query.get(name).size() > 1 && !unknown.contains(name) && !operation.isRepeatable(name)) {
