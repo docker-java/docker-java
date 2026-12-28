@@ -3,6 +3,7 @@
  */
 package com.github.dockerjava.core;
 
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
@@ -24,7 +25,7 @@ public class NameParser {
     private static final String SHA256_SEPARATOR = "@sha256:";
     private static final String COLON_SEPARATOR = ":";
 
-    private static final Pattern RepositoryNameComponentRegexp = Pattern.compile("[a-z0-9]+(?:[._-][a-z0-9]+)*");
+    private static final Pattern RepositoryNameComponentRegexp = Pattern.compile("[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*");
 
     private static final Pattern RepositoryNameComponentAnchoredRegexp = Pattern.compile("^"
             + RepositoryNameComponentRegexp.pattern() + "$");
@@ -106,7 +107,9 @@ public class NameParser {
 
         String[] nameParts = reposName.split("/", 2);
         if (nameParts.length == 1
-                || (!nameParts[0].contains(".") && !nameParts[0].contains(":") && !nameParts[0].equals("localhost"))) {
+                || (!nameParts[0].contains(".") && !nameParts[0].contains(":") && !nameParts[0].equals("localhost")
+                // only hostnames can have uppercase letters
+                && nameParts[0].equals(nameParts[0].toLowerCase(Locale.ROOT)))) {
             if (StringUtils.containsIgnoreCase(reposName, SHA256_SEPARATOR)) {
                 reposName = StringUtils.substringBeforeLast(reposName, SHA256_SEPARATOR);
             }
