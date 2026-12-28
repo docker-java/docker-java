@@ -12,11 +12,13 @@ import org.apache.http.config.RegistryBuilder;
 import org.apache.http.conn.socket.ConnectionSocketFactory;
 import org.apache.http.conn.socket.PlainConnectionSocketFactory;
 import org.apache.http.conn.ssl.SSLConnectionSocketFactory;
+import org.apache.http.impl.client.HttpClientBuilder;
 import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
 import org.apache.http.impl.io.EmptyInputStream;
 import org.glassfish.jersey.CommonProperties;
 import org.glassfish.jersey.apache.connector.ApacheClientProperties;
 import org.glassfish.jersey.apache.connector.ApacheConnectorProvider;
+import org.glassfish.jersey.apache.connector.ApacheHttpClientBuilderConfigurator;
 import org.glassfish.jersey.client.ClientConfig;
 import org.glassfish.jersey.client.ClientProperties;
 import org.glassfish.jersey.client.RequestEntityProcessing;
@@ -163,6 +165,9 @@ public final class JerseyDockerHttpClient implements DockerHttpClient {
         if (requestEntityProcessing != null) {
             clientConfig.property(ClientProperties.REQUEST_ENTITY_PROCESSING, requestEntityProcessing);
         }
+
+        // Otherwise, connections with a client certificate belong to a user, and are never reused
+        clientConfig.register((ApacheHttpClientBuilderConfigurator) HttpClientBuilder::disableConnectionState);
 
         clientConfig.register(new ResponseStatusExceptionFilter());
         // clientConfig.register(JsonClientFilter.class);
