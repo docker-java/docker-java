@@ -100,6 +100,9 @@ public class CommandGuardrailTest {
                 Type[] types = option.getGenericParameterTypes();
                 Object[] arguments = firstValues(option);
                 Recorded request = send(command, option, arguments);
+                if (types.length == 0 && request.toString().equals(send(command, null).toString())) {
+                    problems.add(name + "() has no effect on the request");
+                }
                 for (int i = 0; i < types.length; i++) {
                     Object[] changed = arguments.clone();
                     changed[i] = types[i] == int.class ? Integer.valueOf((int) arguments[i] + 1)
@@ -341,11 +344,15 @@ public class CommandGuardrailTest {
      */
     @Test
     public void everyResponseIsClosed() throws Exception {
+        // Something that every command takes for a success.
+        String answer = "{\"Id\":\"sample-id\",\"status\":\"Download complete\"}";
         Set<String> problems = new TreeSet<>();
         for (Commands command : Commands.all()) {
             for (int status : new int[] {200, 404}) {
-                RecordingDockerHttpClient httpClient = new RecordingDockerHttpClient(status, "{}");
-                failsWith("", command, httpClient);
+                boolean isList = command.responseType().getTypeName().startsWith("java.util.List<");
+                RecordingDockerHttpClient httpClient = new RecordingDockerHttpClient(status, isList ? "[]" : answer);
+                boolean failed = failsWith("", command, httpClient, true);
+                assertEquals(command + " with status " + status + " fails", status != 200, failed);
                 // The background thread closes the response right after the callback has completed.
                 for (int i = 0; i < 6000 && httpClient.openResponses.get() > 0; i++) {
                     Thread.sleep(10);
@@ -431,6 +438,8 @@ public class CommandGuardrailTest {
         EngineApi.Schema schema = operation.requestBody();
         if (request.hasBody && (request.jsonBody == null ? !operation.hasRequestBody() : schema == null)) {
             problems.add(command + ": " + operation + " has no request body");
+        } else if (!request.hasBody && operation.needsRequestBody()) {
+            problems.add(command + ": " + operation + " needs a request body");
         } else if (request.jsonBody != null) {
             JsonConformance.check(command + " body", MAPPER.readTree(request.jsonBody), schema, problems);
         }
@@ -456,7 +465,7 @@ public class CommandGuardrailTest {
         RecordingDockerHttpClient httpClient = new RecordingDockerHttpClient(200, "{}");
         DockerCmd<?> instance = command.create(httpClient, option);
         if (option != null && Commands.invoke(option, instance, arguments) != instance) {
-            throw new ChainBrokenException();
+            throw new ChainBrokenException(command + "#" + option.getName() + " does not return the command");
         }
         return Commands.send(instance, httpClient);
     }
@@ -470,5 +479,8 @@ public class CommandGuardrailTest {
     }
 
     private static final class ChainBrokenException extends RuntimeException {
+        ChainBrokenException(String message) {
+            super(message);
+        }
     }
 }

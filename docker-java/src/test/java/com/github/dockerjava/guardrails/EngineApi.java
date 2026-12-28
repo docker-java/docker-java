@@ -140,6 +140,10 @@ final class EngineApi {
             return node.containsKey("requestBody");
         }
 
+        boolean needsRequestBody() {
+            return Boolean.TRUE.equals(resolve(map(node.get("requestBody"))).get("required"));
+        }
+
         /**
          * @return null when there is no JSON body
          */
@@ -245,6 +249,12 @@ final class EngineApi {
                 map(part.get("properties")).forEach((name, value) -> properties.put(name, new Schema(map(value))));
             }
             return properties;
+        }
+
+        Set<String> requiredProperties() {
+            Set<String> required = new TreeSet<>();
+            parts.forEach(part -> list(part.get("required")).forEach(name -> required.add((String) name)));
+            return required;
         }
 
         Schema items() {
