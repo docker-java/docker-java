@@ -24,12 +24,14 @@ def outcome(evidence):
         return 0, None
     control = evidence['baseline'] if evidence['baseline'] and evidence['baseline']['complete'] else None
     names, failed_too, passed = tests(evidence['candidate'], 'failed'), tests(control, 'failed'), tests(control, 'passed')
+    launch = evidence['candidate'].get('environmental_failures', [])
     title = 'title=Testcontainers ' + evidence['target']
     parts = [('Fails only with this Docker Java', sorted(names & passed)),
              ('Also fails with the published Docker Java', sorted(names & failed_too)),
-             ('Failed, with no result from the published Docker Java', sorted(names - passed - failed_too))]
+             ('Failed, with no result from the published Docker Java', sorted(names - passed - failed_too)),
+             ('The container could not run on this machine', launch)]
     failed = ''.join(f' {label}: {listed(k)}.' for label, k in parts if k)
-    shared = category == 'tc-upstream-baseline' and names and names <= failed_too
+    shared = category == 'tc-upstream-baseline' and names and names <= failed_too and not launch
     return int(not shared), f'::{"warning" if shared else "error"} {title}::' + escape(f'{category}: {evidence["reason"]}{failed}')
 
 

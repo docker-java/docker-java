@@ -456,6 +456,10 @@ class Outcome(unittest.TestCase):
             self.assertEqual(o.outcome(dict(evidence,category='inconclusive',baseline=baseline)),
                              (1,'::error title=Testcontainers main::inconclusive: Why. '
                               'Failed, with no result from the published Docker Java: Foo#one.'))
+        # Container launch errors are about the machine, so they are red also if the control has them.
+        code,message=o.outcome(dict(evidence,candidate=dict(shared,environmental_failures=['Foo#one'])))
+        self.assertEqual(code,1)
+        self.assertTrue(message.endswith(' The container could not run on this machine: Foo#one.'))
         # The category alone is not enough.
         for candidate, baseline in [(result(),result()),(shared,result()),(shared,None)]:
             self.assertEqual(o.outcome(dict(evidence,candidate=candidate,baseline=baseline))[0],1)
