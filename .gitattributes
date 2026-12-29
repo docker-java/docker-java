@@ -15,3 +15,6 @@
 *.PDF	 diff=astextplain
 *.rtf	 diff=astextplain
 *.RTF	 diff=astextplain
+
+# Docker's own file, too long to review
+docker-java/src/test/resources/engine-api/engine-api.yaml linguist-generated
