@@ -56,3 +56,13 @@ For secure tls (https) communication:
   * Integration tests for commands.
   * If model object has builders, then fill it with data and compare by `equals()` with expected response
   from docker daemon. If failed, then some fields mappings are wrong.
+
+# Guardrails
+
+The tests in `com.github.dockerjava.guardrails` look for the kinds of bugs that reached users before. They find commands and models by themselves, so new ones are covered without any changes.
+
+When one fails, its message lists the new problems. Fix them. The files in `docker-java/src/test/resources/guardrails` list the problems that existed when the checks were added, and the few differences that are intended. When you fix one of those, the check asks you to remove its line. Add a line only for an intended difference.
+
+The command tests record requests with API version 1.44 and check the `/v1.44/` prefix.
+They strip that prefix to match operations against the [Engine API 1.57 fixture](docker-java/src/test/resources/engine-api/README.md).
+Differences can reflect changes between API versions. These checks do not establish a minimum daemon version.
