@@ -82,4 +82,4 @@ The job is green for `passed` and `tc-upstream-baseline`. The latter adds a warn
 - `tc-upstream-baseline`: Verified candidate failures are a subset of completed baseline failures (shared failure only).
 - `inconclusive`: Ambiguous or incomplete outcomes, including missing, incomplete, or unverified control, unreproduced or mixed deltas, ambiguous repeated JUnit IDs, or candidate-only compile errors.
 
-Read `diagnostic.md` first (it is also printed in the log of the "Analyze and summarize" step), then inspect `verification.log`, `gradle.log`, and `evidence.json`. Use the failure fingerprint to match repeated results when drafting an issue for review.
+Read `diagnostic.md` first (the full diagnostic is available in the Actions job summary and uploaded artifact), then inspect `verification.log`, `gradle.log`, and `evidence.json`. Warning/error annotations in the job output name the failed tests. Use the failure fingerprint to match repeated results when drafting an issue for review.
