@@ -119,6 +119,7 @@ public class InputGuardrailTest {
         // Does not fit into the classic tar format, like sizes over 8 GB and large user ids.
         Files.setLastModifiedTime(old.toPath(), FileTime.fromMillis(-1000));
         Files.createSymbolicLink(new File(directory, "link").toPath(), Paths.get("file"));
+        Files.createSymbolicLink(new File(directory, "directory-link").toPath(), Paths.get("nested"));
         Files.createSymbolicLink(new File(directory, "dangling").toPath(), Paths.get("nowhere"));
         // Directories without content are easily forgotten, the last one in particular.
         new File(directory, "zz-empty").mkdir();
@@ -131,6 +132,7 @@ public class InputGuardrailTest {
         expected.put(umlauts, "- umlaut");
         expected.put("old", "- old");
         expected.put("link", "-> file");
+        expected.put("directory-link", "-> nested");
         expected.put("dangling", "-> nowhere");
         expected.put("zz-empty/", "directory");
 
@@ -140,7 +142,13 @@ public class InputGuardrailTest {
         client.buildImageCmd(directory).start().awaitCompletion();
         Map<String, String> context = list(httpClient.take().body);
         context.remove("nested/");
+        Set<String> problems = new TreeSet<>();
+        if (context.remove("directory-link/" + longName) != null) {
+            problems.add("build contexts contain copies of linked directories");
+            context.put("directory-link", "-> nested");
+        }
         assertEquals(expected, context);
+        Baseline.assertMatches("archives", problems);
 
         CopyArchiveToContainerCmd copy = client.copyArchiveToContainerCmd("container");
         copy.withDirChildrenOnly(true).withHostResource(directory.getPath()).exec();
@@ -167,7 +175,8 @@ public class InputGuardrailTest {
             TarArchiveEntry entry;
             while ((entry = tar.getNextEntry()) != null) {
                 if (entry.isSymbolicLink()) {
-                    entries.put(entry.getName(), "-> " + entry.getLinkName());
+                    // Docker ignores a slash at the end.
+                    entries.put(entry.getName().replaceFirst("/$", ""), "-> " + entry.getLinkName());
                 } else if (entry.isDirectory()) {
                     entries.put(entry.getName(), "directory");
                 } else {
@@ -279,7 +288,7 @@ public class InputGuardrailTest {
         Set<String> problems = new TreeSet<>();
         String digest = "@sha256:" + String.join("", Collections.nCopies(64, "a"));
         for (String host : Arrays.asList("", "localhost/", "localhost:5000/", "registry.example.com/", "registry:5000/")) {
-            for (String path : Arrays.asList("repo", "name/repo", "a/b/c/d", "with-dash/re-po", "dots.and_under/re__po", "re--po", "a1")) {
+            for (String path : Arrays.asList("repo", "name/repo", "a/b/c/d", "with-dash/re-po", "name/dots.and_under/re__po", "re--po", "a1")) {
                 for (String tag : Arrays.asList("", ":1.0", ":latest-SNAPSHOT_1")) {
                     for (String suffix : Arrays.asList("", digest)) {
                         String name = host + path + tag + suffix;
@@ -429,9 +438,11 @@ public class InputGuardrailTest {
         Set<String> problems = new TreeSet<>();
         // Seven bytes are less than the header of a frame.
         for (String text : new String[] {"x", "$ exit\n", String.join("\r\n", Collections.nCopies(500, "\u001b[1mtext\u001b[0m"))}) {
-            for (int fragment : new int[] {1, 3, 8, 1000}) {
+            for (int fragment : new int[] {1, 3, 8, 1000, 1_000_000}) {
                 byte[] bytes = text.getBytes(UTF_8);
-                assertArrayEquals(bytes, concatenate(readOutput(new Fragments(bytes, fragment))));
+                if (!Arrays.equals(bytes, concatenate(readOutput(new Fragments(bytes, fragment))))) {
+                    problems.add("fragments of " + fragment);
+                }
                 if (!Arrays.equals(bytes, concatenate(readOutputWithFrameReader(new Fragments(bytes, fragment))))) {
                     problems.add("FrameReader loses " + bytes.length + " bytes");
                 }
