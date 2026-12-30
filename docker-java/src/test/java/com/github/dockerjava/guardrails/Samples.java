@@ -2,11 +2,14 @@ package com.github.dockerjava.guardrails;
 
 import com.github.dockerjava.api.model.AuthConfig;
 import com.github.dockerjava.api.model.AuthConfigurations;
+import com.github.dockerjava.api.model.DockerObject;
+import com.google.common.reflect.TypeToken;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
@@ -85,11 +88,11 @@ final class Samples {
         } else if (raw == Integer.class || raw == int.class) {
             return Collections.singletonList(7);
         } else if (raw == Long.class || raw == long.class) {
-            return Collections.singletonList(7L);
+            return Collections.singletonList(5_000_000_007L);
         } else if (raw == byte.class || raw == Byte.class) {
             return Collections.singletonList((byte) 7);
         } else if (raw == Double.class || raw == double.class) {
-            return Collections.singletonList(7.0);
+            return Collections.singletonList(7.25);
         } else if (raw.isEnum()) {
             return Arrays.asList((Object[]) raw.getEnumConstants());
         } else if (raw == AuthConfigurations.class) {
@@ -147,8 +150,12 @@ final class Samples {
             try {
                 Object[] arguments = Arrays.stream(constructor.getGenericParameterTypes()).map(it -> first(it, depth)).toArray();
                 Object bean = constructor.newInstance(arguments);
-                if (arguments.length == 0) {
-                    result.add(fill(constructor.newInstance(), depth));
+                boolean inner = type.isMemberClass() && !Modifier.isStatic(type.getModifiers());
+                if (arguments.length == (inner ? 1 : 0)) {
+                    Object filled = constructor.newInstance(arguments);
+                    if (fill(filled, depth)) {
+                        result.add(filled);
+                    }
                 }
                 result.add(bean);
             } catch (ReflectiveOperationException | RuntimeException e) {
@@ -159,17 +166,53 @@ final class Samples {
     }
 
     /**
-     * Calls every {@code withX} method, so that no two properties of the bean are left at their default.
+     * Sets every field and calls every {@code withX} method, which not all fields have, so that no property is left at its default.
+     *
+     * @return whether there was anything to fill
      */
-    private static Object fill(Object bean, int depth) {
-        for (Method method : setters(bean.getClass())) {
+    private static boolean fill(Object bean, int depth) {
+        boolean filled = fillFields(bean, depth);
+        List<Method> setters = setters(bean.getClass());
+        for (Method method : setters) {
             try {
-                method.invoke(bean, first(method.getGenericParameterTypes()[0], depth));
+                method.invoke(bean, first(resolve(bean.getClass(), method.getGenericParameterTypes()[0]), depth));
             } catch (ReflectiveOperationException | RuntimeException e) {
                 // Best effort, ModelGuardrailTest reports broken setters.
             }
         }
-        return bean;
+        return filled || !setters.isEmpty();
+    }
+
+    /**
+     * @return the type that a type parameter of a generic superclass has in this class
+     */
+    static Type resolve(Class<?> owner, Type type) {
+        return TypeToken.of(owner).resolveType(type).getType();
+    }
+
+    private static boolean fillFields(Object bean, int depth) {
+        boolean filled = false;
+        List<Field> fields = new ArrayList<>();
+        // DockerObject only has the raw values, which would hide that a property is lost.
+        for (Class<?> type = bean.getClass(); type != Object.class && type != DockerObject.class; type = type.getSuperclass()) {
+            fields.addAll(Arrays.asList(type.getDeclaredFields()));
+        }
+        for (Field field : fields) {
+            if (Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers()) || field.isSynthetic()) {
+                continue;
+            }
+            List<Object> values = candidates(resolve(bean.getClass(), field.getGenericType()), depth + 1);
+            if (!values.isEmpty()) {
+                try {
+                    field.setAccessible(true);
+                    field.set(bean, values.get(0));
+                    filled = true;
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        }
+        return filled;
     }
 
     static List<Method> setters(Class<?> type) {
@@ -189,6 +232,19 @@ final class Samples {
             }
         }
         setters.sort(Comparator.comparing(Method::getName).thenComparing(it -> Arrays.toString(it.getParameterTypes())));
+        return setters;
+    }
+
+    /**
+     * @return the {@code withX} and {@code setX} methods with one parameter
+     */
+    static List<Method> allSetters(Class<?> type) {
+        List<Method> setters = setters(type);
+        Arrays.stream(type.getMethods())
+            .filter(it -> it.getName().matches("set[A-Z].*") && it.getParameterCount() == 1)
+            .filter(it -> !Modifier.isStatic(it.getModifiers()) && !it.isBridge())
+            .sorted(Comparator.comparing(Method::getName).thenComparing(it -> Arrays.toString(it.getParameterTypes())))
+            .forEach(setters::add);
         return setters;
     }
 }
