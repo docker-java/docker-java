@@ -504,14 +504,15 @@ public class ModelGuardrailTest {
         for (Class<?> type : modelClasses()) {
             JsonNode unchanged = FIELDS.valueToTree(newModel(type));
             Map<JsonNode, String> setterByResult = new HashMap<>();
-            for (Method setter : Samples.setters(type)) {
+            for (Method setter : Samples.allSetters(type)) {
                 String name = name(type) + "#" + setter.getName();
-                Method getter = getter(type, setter.getName().substring("with".length()), setter.getGenericParameterTypes()[0]);
+                String property = setter.getName().replaceFirst("^(with|set)", "");
+                Method getter = getter(type, property, setter.getGenericParameterTypes()[0]);
                 List<Object> values = Samples.candidates(Samples.resolve(type, setter.getGenericParameterTypes()[0]));
                 Set<JsonNode> results = new HashSet<>();
                 for (Object value : values) {
                     Object model = newModel(type);
-                    if (Commands.invoke(setter, model, value) != model) {
+                    if (Commands.invoke(setter, model, value) != model && setter.getReturnType() != void.class) {
                         problems.add(name + " does not return the object itself");
                     }
                     if (getter != null) {
@@ -525,9 +526,9 @@ public class ModelGuardrailTest {
                     }
                     JsonNode result = FIELDS.valueToTree(model);
                     results.add(result);
-                    String other = result.equals(unchanged) ? null : setterByResult.putIfAbsent(result, setter.getName());
-                    if (other != null && !other.equals(setter.getName())) {
-                        problems.add(name + " does the same as " + other);
+                    String other = result.equals(unchanged) ? null : setterByResult.putIfAbsent(result, property);
+                    if (other != null && !other.equals(property)) {
+                        problems.add(name + " does the same as the one for " + other);
                     }
                 }
                 // Not every setter has a getter with the same name and type.

@@ -234,4 +234,17 @@ final class Samples {
         setters.sort(Comparator.comparing(Method::getName).thenComparing(it -> Arrays.toString(it.getParameterTypes())));
         return setters;
     }
+
+    /**
+     * @return the {@code withX} and {@code setX} methods with one parameter
+     */
+    static List<Method> allSetters(Class<?> type) {
+        List<Method> setters = setters(type);
+        Arrays.stream(type.getMethods())
+            .filter(it -> it.getName().matches("set[A-Z].*") && it.getParameterCount() == 1)
+            .filter(it -> !Modifier.isStatic(it.getModifiers()) && !it.isBridge())
+            .sorted(Comparator.comparing(Method::getName).thenComparing(it -> Arrays.toString(it.getParameterTypes())))
+            .forEach(setters::add);
+        return setters;
+    }
 }
