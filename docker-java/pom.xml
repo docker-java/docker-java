@@ -60,6 +60,21 @@
 			<version>${project.version}</version>
 			<scope>test</scope>
 		</dependency>
+		<!-- The Netty transport only comes with those for x86, but its tests should run everywhere -->
+		<dependency>
+			<groupId>io.netty</groupId>
+			<artifactId>netty-transport-native-epoll</artifactId>
+			<version>${netty.version}</version>
+			<classifier>linux-aarch_64</classifier>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.netty</groupId>
+			<artifactId>netty-transport-native-kqueue</artifactId>
+			<version>${netty.version}</version>
+			<classifier>osx-aarch_64</classifier>
+			<scope>test</scope>
+		</dependency>
 		<!-- Only makes sure that its JAR is built before the integration tests look at it -->
 		<dependency>
 			<groupId>${project.groupId}</groupId>
