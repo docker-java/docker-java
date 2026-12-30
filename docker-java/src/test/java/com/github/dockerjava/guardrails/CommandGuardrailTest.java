@@ -16,11 +16,12 @@ import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.exception.NotModifiedException;
 import com.github.dockerjava.api.exception.UnauthorizedException;
 import com.github.dockerjava.api.model.Frame;
-import com.github.dockerjava.core.DefaultDockerClientConfig;
+import com.github.dockerjava.core.ConfigFixture;
 import com.github.dockerjava.core.DockerClientImpl;
 import com.github.dockerjava.guardrails.RecordingDockerHttpClient.Recorded;
 import org.junit.Test;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
@@ -269,7 +270,7 @@ public class CommandGuardrailTest {
         exceptions.forEach((status, type) -> {
             RecordingDockerHttpClient httpClient = new RecordingDockerHttpClient(status, "message");
             DockerException exception = assertThrows(DockerException.class, () -> DockerClientImpl
-                .getInstance(DefaultDockerClientConfig.createDefaultConfigBuilder().build(), httpClient).infoCmd().exec());
+                .getInstance(ConfigFixture.builder(new File("/does/not/exist")).build(), httpClient).infoCmd().exec());
             assertEquals(type, exception.getClass());
             assertEquals(status.intValue(), exception.getHttpStatus());
         });
