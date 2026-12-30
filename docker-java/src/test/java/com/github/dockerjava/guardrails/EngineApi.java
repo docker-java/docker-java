@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -241,12 +242,30 @@ final class EngineApi {
                     return Kind.NUMBER;
                 case "integer":
                     Object format = first("format");
+                    Object maximum = first("maximum");
                     return format != null && String.valueOf(format).matches("u?int(8|16)|int32")
+                        || maximum != null && ((Number) maximum).longValue() <= Integer.MAX_VALUE
                         ? Kind.INTEGER_32
                         : Kind.INTEGER;
                 default:
                     throw new IllegalStateException("Unknown type " + type);
             }
+        }
+
+        /**
+         * @return the largest valid number, which for integers without a limit is one that needs 64 bits
+         */
+        long largestInteger() {
+            Object maximum = first("maximum");
+            if (maximum != null) {
+                return ((Number) maximum).longValue();
+            }
+            Matcher format = Pattern.compile("(u?)int(8|16|32)").matcher(String.valueOf(first("format")));
+            if (!format.matches()) {
+                return Integer.MAX_VALUE + 1L;
+            }
+            int bits = Integer.parseInt(format.group(2)) - (format.group(1).isEmpty() ? 1 : 0);
+            return (1L << bits) - 1;
         }
 
         Map<String, Schema> properties() {

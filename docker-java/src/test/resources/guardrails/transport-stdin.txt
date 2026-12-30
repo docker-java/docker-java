@@ -1,0 +1,3 @@
+jersey over tcp: no output
+jersey over tls: no output
+jersey over unix: no output

@@ -164,6 +164,12 @@
         </module>
         <!--<module name="FinalParameters"/>-->
         <module name="UpperEll"/>
+        <!-- A library writes to the log of the application, not to its console. -->
+        <module name="RegexpSinglelineJava">
+            <property name="format" value="System\.(out|err)|\.printStackTrace\(\)"/>
+            <property name="ignoreComments" value="true"/>
+            <property name="message" value="Use a logger."/>
+        </module>
 
     </module>
 
