@@ -75,13 +75,13 @@ public class InputGuardrailTest {
     @Test
     public void archivesContainFilesAsTheyAre() throws Exception {
         needsPosixFiles();
+        // Files remembers the directory of its first use, which must not be the one that this test deletes.
+        Path probe = Files.createTempFile("probe", "");
+        Files.delete(probe);
         String tmpdir = System.getProperty("java.io.tmpdir");
         File temporaryFiles = temporaryFolder.newFolder("tmp");
         System.setProperty("java.io.tmpdir", temporaryFiles.getPath());
         try {
-            // Unlike File, Files may have remembered the original directory.
-            Path probe = Files.createTempFile("probe", "");
-            Files.delete(probe);
             Set<Path> before = ourTemporaryFiles(probe.getParent());
             checkArchives();
             Set<Path> leftBehind = ourTemporaryFiles(probe.getParent());
