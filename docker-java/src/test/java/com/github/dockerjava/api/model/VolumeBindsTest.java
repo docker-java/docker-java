@@ -6,9 +6,7 @@ import org.junit.Test;
 
 import java.io.IOException;
 
-import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
-import static org.hamcrest.MatcherAssert.assertThat;
 
 public class VolumeBindsTest {
 
@@ -20,7 +18,7 @@ public class VolumeBindsTest {
         );
         String json = JSONTestHelper.getMapper().writeValueAsString(binds);
 
-        assertThat(json, is("{\"/foo\":\"/bar\",\"/bip\":\"/bop\"}"));
+        JSONTestHelper.assertJsonEquals("{\"/foo\":\"/bar\",\"/bip\":\"/bop\"}", json);
     }
 
     @Test
