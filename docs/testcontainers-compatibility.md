@@ -74,7 +74,7 @@ python3 -I "$helper/analyze.py" --target "$target" \
 
 Analysis writes `diagnostic.md` (reproduction steps, trimmed failures, evidence link) and `evidence.json` (`tc-compat-evidence/v1`), accompanied by JUnit XML, Gradle logs, classpaths, resolved artifacts, and shadow jars. `evidence.json` records refs/SHAs, environment, per-side outcomes, provenance status, confirming reruns (up to 25 failing method patterns rerun once per side), category, and a SHA-256 fingerprint normalized across IDs, ports, timestamps, paths, and SHAs.
 
-The job turns green only when the candidate tests and provenance verification pass. Candidate test failures stay red even when the control has the same failures. These categories describe the evidence:
+The job is green for `passed` and `tc-upstream-baseline`. The latter adds a warning to the run that names the failed tests. Every other category is red, and so is a run that has container-launch exec-format errors, fails provenance verification, or does not finish its analysis. Candidate-only failures stay red even if they pass in the confirming rerun, because it runs only those tests, and a race may need the load of the full suite. The error then says that they did not reproduce. These categories describe the evidence:
 
 - `passed`: Complete, verified green candidate suite with no candidate failures.
 - `environment`: Docker, bootstrap, network, or toolchain failure/timeout before tests run, or shared container-launch exec-format errors.
@@ -82,4 +82,4 @@ The job turns green only when the candidate tests and provenance verification pa
 - `tc-upstream-baseline`: Verified candidate failures are a subset of completed baseline failures (shared failure only).
 - `inconclusive`: Ambiguous or incomplete outcomes, including missing, incomplete, or unverified control, unreproduced or mixed deltas, ambiguous repeated JUnit IDs, or candidate-only compile errors.
 
-Read `diagnostic.md` first, then inspect `verification.log`, `gradle.log`, and `evidence.json`. Use the failure fingerprint to match repeated results when drafting an issue for review.
+Read `diagnostic.md` first (the full diagnostic is available in the Actions job summary and uploaded artifact), then inspect `verification.log`, `gradle.log`, and `evidence.json`. Warning/error annotations in the job output name the failed tests. Use the failure fingerprint to match repeated results when drafting an issue for review.
