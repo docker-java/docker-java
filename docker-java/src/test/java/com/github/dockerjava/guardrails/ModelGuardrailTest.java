@@ -142,13 +142,18 @@ public class ModelGuardrailTest {
             }
             return;
         }
-        if (schema.properties().isEmpty() || !isBean(type.getRawClass()) && !isInner(type.getRawClass())
+        // Some of our classes name keys that Docker leaves open, such as the counters of cgroups.
+        Schema others = schema.properties().isEmpty() ? schema.mapValues() : null;
+        if (schema.properties().isEmpty() && others == null || !isBean(type.getRawClass()) && !isInner(type.getRawClass())
             || !visited.add(Arrays.asList(type.getRawClass(), schema.identity()))) {
             return;
         }
 
         String owner = name(type.getRawClass());
         Map<String, Schema> expected = schema.properties();
+        if (others != null) {
+            properties(type).forEach(property -> expected.put(property.getName(), others));
+        }
         ObjectNode mandatory = mandatoryProperties(reader, expected);
         for (BeanPropertyDefinition property : properties(type)) {
             Schema propertySchema = expected.get(property.getName());
@@ -160,6 +165,10 @@ public class ModelGuardrailTest {
             if (isText(typeOf(property), propertySchema)) {
                 // Jackson would convert the value without complaining.
                 problems.add(where + " is a text, the Engine API sends " + describe(propertySchema));
+            }
+            if (isFlag(typeOf(property), propertySchema)) {
+                // Jackson would turn every number but 0 into true.
+                problems.add(where + " is a boolean, the Engine API sends " + describe(propertySchema));
             }
             if (isWhole(typeOf(property), propertySchema)) {
                 // Jackson would cut off the decimal places without complaining.
@@ -266,6 +275,15 @@ public class ModelGuardrailTest {
         }
         return type != null && type.getRawClass() == String.class
             && Arrays.asList(Kind.INTEGER, Kind.INTEGER_32, Kind.NUMBER, Kind.BOOLEAN).contains(schema.kind());
+    }
+
+    private static boolean isFlag(JavaType type, Schema schema) {
+        if (type != null && type.isContainerType()) {
+            Schema content = schema.kind() == Kind.ARRAY ? schema.items() : schema.mapValues();
+            return content != null && isFlag(type.getContentType(), content);
+        }
+        return type != null && Primitives.wrap(type.getRawClass()) == Boolean.class
+            && Arrays.asList(Kind.INTEGER, Kind.INTEGER_32, Kind.NUMBER).contains(schema.kind());
     }
 
     private static boolean isWhole(JavaType type, Schema schema) {
