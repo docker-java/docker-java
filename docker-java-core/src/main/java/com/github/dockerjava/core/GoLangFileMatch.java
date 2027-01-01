@@ -94,6 +94,14 @@ public class GoLangFileMatch {
 
     private static Pattern buildPattern(String pattern) {
         StringBuilder patternStringBuilder = new StringBuilder("^");
+        // Moby treats a leading ** followed by a literal as a suffix, even within a filename.
+        if (pattern.startsWith("**") && !pattern.startsWith("**" + File.separator)) {
+            String suffix = pattern.substring(2);
+            if (!StringUtils.containsAny(suffix, IS_WINDOWS ? "*?[]" : "*?[]\\")) {
+                patternStringBuilder.append(".*");
+                pattern = suffix;
+            }
+        }
         while (!pattern.isEmpty()) {
             pattern = appendChunkPattern(patternStringBuilder, pattern);
 
@@ -196,7 +204,10 @@ public class GoLangFileMatch {
                 case '*':
                     if (!inRange) {
                         if (!isEsc && pattern.startsWith("**", i)) {
-                            // any number of directories, including none
+                            // Consecutive double-star directories need only one optional regex group.
+                            while (pattern.startsWith("**" + File.separator + "**", i)) {
+                                i += 3;
+                            }
                             i++;
                             if (pattern.startsWith(File.separator, i + 1)) {
                                 i++;
