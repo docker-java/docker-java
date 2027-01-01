@@ -13,6 +13,7 @@ import java.io.File;
 import java.io.IOException;
 
 import static org.hamcrest.core.Is.is;
+import static org.hamcrest.core.IsNull.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 
 public class DockerConfigFileTest {
@@ -168,6 +169,18 @@ public class DockerConfigFileTest {
     public void validJsonAuthsNull() throws IOException {
         DockerConfigFile expected = new DockerConfigFile();
         assertThat(runTest("validJsonAuthsNull"), is(expected));
+    }
+
+    @Test
+    public void emptyAuth() throws IOException {
+        DockerConfigFile config = runTest("validJsonEmptyAuth");
+
+        AuthConfig token = config.resolveAuthConfig("token.example.com");
+        assertThat(token.getIdentitytoken(), is("token"));
+        assertThat(token.getUsername(), nullValue());
+
+        assertThat(config.resolveAuthConfig("empty.example.com").getPassword(), nullValue());
+        assertThat(config.resolveAuthConfig("basic.example.com").getPassword(), is("password"));
     }
 
     private DockerConfigFile runTest(String testFileName) throws IOException {

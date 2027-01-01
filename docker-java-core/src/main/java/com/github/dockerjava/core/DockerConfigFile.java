@@ -228,7 +228,8 @@ public class DockerConfigFile implements Serializable {
     }
 
     private static void decodeAuth(AuthConfig config) throws IOException {
-        if (config.getAuth() == null) {
+        // Like the Docker CLI, treat an empty auth as no auth.
+        if (StringUtils.isEmpty(config.getAuth())) {
             return;
         }
 
