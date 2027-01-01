@@ -27,6 +27,7 @@ public class SecretSpec extends DockerObject implements Serializable {
      * @since 1.25
      */
     @JsonProperty("Data")
+    @ToString.Exclude
     private String data;
 
     /**

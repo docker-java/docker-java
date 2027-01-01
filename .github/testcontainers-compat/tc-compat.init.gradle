@@ -10,6 +10,10 @@ def props = owner.startParameter.projectProperties
 def mode = props['tcCompat.mode']
 if (!(mode in ['candidate', 'baseline'])) throw new GradleException('tcCompat.mode must be candidate or baseline')
 def output = new File(props['tcCompat.out'])
+// Testcontainers 2.0.5 expects a fixed META-INF file list that predates the LICENSE.md in Bouncy Castle 1.86+.
+// Later versions allow it. Pinned to the 2.0.5 commit, so this stops applying once a newer release is resolved.
+def tc205 = '5c448202ac69d073f746433d3e79f6a2bf0ec585'
+def skipMetaInfTest = System.getenv('TC_EXPECTED_SHA') == tc205
 def digest = { File f -> MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
 def writeJson = { String name, data ->
     output.mkdirs()
@@ -61,6 +65,11 @@ allprojects { p ->
         tasks.withType(Test).configureEach { t ->
             if (t.name in ['test','jarFileTest']) {
                 outputs.upToDateWhen { false }
+                // Skips the tests that need Docker Model Runner. CI stays unset for Gradle itself, which would enable retries.
+                environment 'CI', 'true'
+                if (t.name == 'jarFileTest' && skipMetaInfTest) {
+                    filter.excludeTestsMatching('org.testcontainers.JarFileShadingTest.testMetaInf')
+                }
                 doFirst {
                     writeJson(t.name + '-classpath.json', t.classpath.files.collect {
                         [file:it.canonicalPath, sha256:it.isFile() ? digest(it) : null]

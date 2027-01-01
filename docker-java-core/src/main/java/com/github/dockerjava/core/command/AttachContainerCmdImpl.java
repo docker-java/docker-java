@@ -38,6 +38,7 @@ public class AttachContainerCmdImpl extends AbstrAsyncDockerCmd<AttachContainerC
         return followStream;
     }
 
+    @Deprecated
     @Override
     public Boolean hasTimestampsEnabled() {
         return timestamps;
@@ -71,6 +72,7 @@ public class AttachContainerCmdImpl extends AbstrAsyncDockerCmd<AttachContainerC
         return this;
     }
 
+    @Deprecated
     @Override
     public AttachContainerCmd withTimestamps(Boolean timestamps) {
         this.timestamps = timestamps;

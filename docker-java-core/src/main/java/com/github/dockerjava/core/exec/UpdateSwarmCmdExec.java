@@ -24,7 +24,7 @@ public class UpdateSwarmCmdExec extends AbstrSyncDockerCmdExec<UpdateSwarmCmd, V
         WebTarget webResource = getBaseResource().path("/swarm/update")
                 .queryParam("version", command.getVersion());
         webResource = booleanQueryParam(webResource, "rotateManagerToken", command.getRotateManagerToken());
-        webResource = booleanQueryParam(webResource, "rotateWorkertoken", command.getRotateWorkerToken());
+        webResource = booleanQueryParam(webResource, "rotateWorkerToken", command.getRotateWorkerToken());
 
         LOGGER.trace("POST: {} ", webResource);
         try {

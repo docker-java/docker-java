@@ -39,11 +39,8 @@ class FramedInputStreamConsumer implements Consumer<DockerHttpClient.Response> {
 
                     int readBytes;
                     while ((readBytes = body.read(buffer)) >= 0) {
-                        if (readBytes == buffer.length) {
-                            resultCallback.onNext(new Frame(StreamType.RAW, buffer));
-                        } else {
-                            resultCallback.onNext(new Frame(StreamType.RAW, Arrays.copyOf(buffer, readBytes)));
-                        }
+                        // Always a copy, because the callback may keep the frame while the buffer is filled again.
+                        resultCallback.onNext(new Frame(StreamType.RAW, Arrays.copyOf(buffer, readBytes)));
                     }
                     return;
                 }
@@ -72,11 +69,8 @@ class FramedInputStreamConsumer implements Consumer<DockerHttpClient.Response> {
                         return;
                     }
 
-                    if (readBytes == buffer.length) {
-                        resultCallback.onNext(new Frame(streamType, buffer));
-                    } else {
-                        resultCallback.onNext(new Frame(streamType, Arrays.copyOf(buffer, readBytes)));
-                    }
+                    // Always a copy, because the callback may keep the frame while the buffer is filled again.
+                    resultCallback.onNext(new Frame(streamType, Arrays.copyOf(buffer, readBytes)));
                     bytesToRead -= readBytes;
                 } while (bytesToRead > 0);
             }

@@ -60,6 +60,35 @@
 			<version>${project.version}</version>
 			<scope>test</scope>
 		</dependency>
+		<!-- The Netty transport only comes with those for x86, but its tests should run everywhere -->
+		<dependency>
+			<groupId>io.netty</groupId>
+			<artifactId>netty-transport-native-epoll</artifactId>
+			<version>${netty.version}</version>
+			<classifier>linux-aarch_64</classifier>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.netty</groupId>
+			<artifactId>netty-transport-native-kqueue</artifactId>
+			<version>${netty.version}</version>
+			<classifier>osx-aarch_64</classifier>
+			<scope>test</scope>
+		</dependency>
+		<!-- Only makes sure that its JAR is built before the integration tests look at it -->
+		<dependency>
+			<groupId>${project.groupId}</groupId>
+			<artifactId>docker-java-transport-zerodep</artifactId>
+			<version>${project.version}</version>
+			<type>pom</type>
+			<scope>test</scope>
+			<exclusions>
+				<exclusion>
+					<groupId>*</groupId>
+					<artifactId>*</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
 		<dependency>
 			<groupId>ch.qos.logback</groupId>
 			<artifactId>logback-core</artifactId>
@@ -71,6 +100,14 @@
 			<groupId>ch.qos.logback</groupId>
 			<artifactId>logback-classic</artifactId>
 			<version>${logback.version}</version>
+			<scope>test</scope>
+		</dependency>
+
+		<!-- Reads Docker's Engine API specification in the guardrail tests -->
+		<dependency>
+			<groupId>org.yaml</groupId>
+			<artifactId>snakeyaml</artifactId>
+			<version>2.5</version>
 			<scope>test</scope>
 		</dependency>
 
@@ -130,16 +167,14 @@
 		<dependency>
 			<groupId>com.fasterxml.jackson.core</groupId>
 			<artifactId>jackson-databind</artifactId>
-			<!-- Force the version to 2.23.1 to ensure the compatibility with old projects -->
-			<version>2.23.1</version>
+			<version>${jackson.version}</version>
 			<scope>test</scope>
 		</dependency>
 
 		<dependency>
 			<groupId>com.fasterxml.jackson.core</groupId>
 			<artifactId>jackson-annotations</artifactId>
-			<!-- Force the version to 2.23 to ensure the compatibility with old projects -->
-			<version>2.23</version>
+			<version>${jackson-annotations.version}</version>
 			<scope>test</scope>
 		</dependency>
 
@@ -196,4 +231,37 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<profiles>
+		<profile>
+			<id>release</id>
+			<build>
+				<plugins>
+					<!-- Keep docker-java last in the serial release reactor. Central 0.12.0 uploads at
+					     the last deploy. If module order changes, move this check to the new last
+					     module so it still runs after all signatures and before upload. -->
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-antrun-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>check-release</id>
+								<phase>install</phase>
+								<goals>
+									<goal>run</goal>
+								</goals>
+								<configuration>
+									<target>
+										<exec executable="${project.basedir}/../.github/check-release.sh" failonerror="true">
+											<arg value="${project.version}"/>
+										</exec>
+									</target>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 </project>

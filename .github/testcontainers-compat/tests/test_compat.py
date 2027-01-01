@@ -18,6 +18,7 @@ def module(name):
 
 a = module('analyze')
 v = module('verify_provenance')
+o = module('outcome')
 
 
 def result(failures=(), complete=True, infra=False):
@@ -243,6 +244,26 @@ class ConfirmationAttribution(unittest.TestCase):
         self.assertEqual(a.reproduced_deltas(c,b,cc,bc),[])
         self.assertEqual(a.classify(c,b,cc,bc)[1],'Candidate-only failures not reproduced unambiguously')
 
+    def test_says_when_failures_do_not_reproduce(self):
+        import copy
+        c,b=result(['Foo#one']),result()
+        def reason(*sides):
+            category,text=a.classify(*sides)
+            self.assertNotIn(category,('passed','tc-upstream-baseline'))
+            return 'did not reproduce' in text
+        self.assertTrue(reason(c,b,b,b))
+        # Shared and baseline-only failures don't hide it.
+        self.assertTrue(reason(result(['Foo#one','Foo#two']),result(['Foo#two']),result(['Foo#two']),b))
+        self.assertTrue(reason(c,result(['Foo#two']),result(['Foo#two']),b))
+        both=result(['Foo#one','Foo#two'])
+        missing=result(); del missing['tests']['Foo#two']
+        duplicate=copy.deepcopy(b); entry=duplicate['tests']['Foo#one']
+        entry['instances']=[dict(entry,state='skipped'),entry.copy()]
+        for name, rerun in [('one repeats',result(['Foo#one'])),('incomplete',result(complete=False)),
+                            ('no rerun',None),('missing',missing),('duplicate',duplicate)]:
+            with self.subTest(name):
+                self.assertFalse(reason(both,b,rerun,b))
+
     def test_duplicate_failing_confirmation(self): self.reject_confirmation('candidate-duplicates')
     def test_duplicate_baseline_confirmation(self): self.reject_confirmation('baseline-duplicates')
     def test_incomplete_confirmation(self): self.reject_confirmation('incomplete')
@@ -376,12 +397,11 @@ class WorkflowFailurePolicy(unittest.TestCase):
             self.assertNotEqual(run.returncode, 0)
             self.assertIn('PROVENANCE FAILED:', (dest/'verification.log').read_text())
 
-    def test_actual_shell_control_and_final_gate(self):
+    def test_actual_shell_control(self):
         import os
         import subprocess
         workflow=(ROOT.parent/'workflows/testcontainers-compatibility.yml').read_text()
         control=next(line.strip() for line in workflow.splitlines() if line.strip().startswith('if [[ $CONTROL != always'))
-        gate=next(line.strip() for line in workflow.splitlines() if line.strip().startswith('[[ $CANDIDATE_OUTCOME == success'))
         for policy in ('always','never','on-failure'):
             for candidate in ('success','failure'):
                 for provenance in ('success','failure'):
@@ -389,8 +409,60 @@ class WorkflowFailurePolicy(unittest.TestCase):
                     should_run=policy=='always' or (policy=='on-failure' and (candidate!='success' or provenance!='success'))
                     rc=subprocess.run(['bash','-c',control+'\nexit 7'],env=env).returncode
                     self.assertEqual(rc,7 if should_run else 0,(policy,candidate,provenance))
-                    final=subprocess.run(['bash','-c',gate],env=env).returncode
-                    self.assertEqual(final==0,candidate==provenance=='success')
+
+    def test_actual_final_gate(self):
+        import os
+        import subprocess
+        workflow=(ROOT.parent/'workflows/testcontainers-compatibility.yml').read_text()
+        gate=next(line.strip() for line in workflow.splitlines() if line.strip().startswith('[[ $PROVENANCE_OUTCOME'))
+        with tempfile.TemporaryDirectory() as temp:
+            folder=Path(temp)/'analysis'; folder.mkdir()
+            def run(analysis,provenance='success'):
+                return subprocess.run(['bash','-c',gate],cwd=ROOT.parents[1],capture_output=True,text=True,
+                                      env=dict(os.environ,WORK=temp,ANALYSIS_OUTCOME=analysis,PROVENANCE_OUTCOME=provenance))
+            self.assertNotEqual(run('success').returncode,0)
+            for category, passes in [('passed',True),('tc-upstream-baseline',True),
+                                     ('docker-java-regression',False),('inconclusive',False),('environment',False)]:
+                failures=[] if category=='passed' else ['Foo#one']
+                (folder/'evidence.json').write_text(json.dumps(dict(
+                    category=category,reason='why',target='main',candidate=result(failures),
+                    baseline=result(failures if category=='tc-upstream-baseline' else []))))
+                final=run('success')
+                self.assertEqual(final.returncode==0,passes,category)
+                self.assertEqual('Foo#one' in final.stdout,bool(failures),category)
+                self.assertNotEqual(run('failure').returncode,0)
+                self.assertNotEqual(run('success','failure').returncode,0)
+
+
+class Outcome(unittest.TestCase):
+    def test_names_are_split_and_message_is_one_line(self):
+        evidence=dict(category='inconclusive',reason='Why.',target='main',candidate=result(['Foo#one','Foo#two']),
+                      baseline=result(['Foo#two']))
+        evidence['candidate']['tests']['Bar#a\n::error::100%']=dict(state='failed')
+        self.assertEqual(o.outcome(evidence),(1,'::error title=Testcontainers main::inconclusive: Why. '
+                         'Fails only with this Docker Java: Foo#one. '
+                         'Also fails with the published Docker Java: Foo#two. '
+                         'Failed, with no result from the published Docker Java: Bar#a%0A::error::100%25.'))
+
+    def test_shared_failures_warn(self):
+        shared=result(['Foo#one'])
+        evidence=dict(category='tc-upstream-baseline',reason='Why.',target='main',candidate=shared,baseline=shared)
+        self.assertEqual(o.outcome(evidence),(0,'::warning title=Testcontainers main::tc-upstream-baseline: Why. '
+                         'Also fails with the published Docker Java: Foo#one.'))
+        # Without a complete result from the control there is nothing to compare with.
+        missing,skipped=result(),result()
+        del missing['tests']['Foo#one']; skipped['tests']['Foo#one']['state']='skipped'
+        for baseline in (None,missing,skipped,result(complete=False),result(['Foo#one'],complete=False)):
+            self.assertEqual(o.outcome(dict(evidence,category='inconclusive',baseline=baseline)),
+                             (1,'::error title=Testcontainers main::inconclusive: Why. '
+                              'Failed, with no result from the published Docker Java: Foo#one.'))
+        # Container launch errors are about the machine, so they are red also if the control has them.
+        code,message=o.outcome(dict(evidence,candidate=dict(shared,environmental_failures=['Foo#one'])))
+        self.assertEqual(code,1)
+        self.assertTrue(message.endswith(' The container could not run on this machine: Foo#one.'))
+        # The category alone is not enough.
+        for candidate, baseline in [(result(),result()),(shared,result()),(shared,None)]:
+            self.assertEqual(o.outcome(dict(evidence,candidate=candidate,baseline=baseline))[0],1)
 
 
 class CommittedSource(unittest.TestCase):

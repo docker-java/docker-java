@@ -22,9 +22,12 @@ public class CommitCmdExec extends AbstrSyncDockerCmdExec<CommitCmd, String> imp
     protected String execute(CommitCmd command) {
         WebTarget webTarget = getBaseResource().path("/commit").queryParam("container", command.getContainerId())
                 .queryParam("repo", command.getRepository()).queryParam("tag", command.getTag())
-                .queryParam("m", command.getMessage()).queryParam("author", command.getAuthor());
+                .queryParam("comment", command.getMessage()).queryParam("author", command.getAuthor());
 
-        webTarget = booleanQueryParam(webTarget, "pause", command.hasPauseEnabled());
+        // Docker pauses the container unless it is told not to
+        if (command.hasPauseEnabled() != null) {
+            webTarget = webTarget.queryParam("pause", command.hasPauseEnabled());
+        }
 
         LOGGER.trace("POST: {}", webTarget);
         ObjectNode objectNode = webTarget.request().accept(MediaType.APPLICATION_JSON)

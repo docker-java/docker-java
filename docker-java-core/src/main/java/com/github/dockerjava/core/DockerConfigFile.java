@@ -14,6 +14,7 @@ import javax.annotation.CheckForNull;
 import javax.annotation.Nonnull;
 import java.io.File;
 import java.io.IOException;
+import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Collections;
@@ -21,7 +22,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-public class DockerConfigFile {
+public class DockerConfigFile implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
     private static final String DOCKER_LEGACY_CFG = ".dockercfg";
     private static final String DOCKER_CFG = "config.json";
 

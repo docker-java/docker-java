@@ -13,12 +13,10 @@ import org.mockito.Mockito;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
 import static com.github.dockerjava.netty.handler.HttpResponseStreamHandler.HttpResponseInputStream;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -56,7 +54,7 @@ public class HttpResponseStreamHandlerTest {
         try (InputStream inputStream = callback.getInputStream()) {
             for (int i = 0; i < readBuffer.readableBytes(); i++) {
                 int b = inputStream.read();
-                assertEquals(b, readBuffer.getByte(i));
+                assertEquals(readBuffer.getUnsignedByte(i), b);
             }
             assertTrue(inputStream.read() == -1);
         }
@@ -68,38 +66,83 @@ public class HttpResponseStreamHandlerTest {
         HttpResponseInputStream inputStream = new HttpResponseInputStream();
         ByteBuf buffer = generateByteBuf();
 
+        ByteBuf late = generateByteBuf();
+
         inputStream.write(buffer);
         inputStream.close();
-        inputStream.write(buffer);
+        inputStream.write(late);
+
+        assertEquals(0, buffer.refCnt());
+        assertEquals(0, late.refCnt());
     }
 
     @Test
+    public void testReadIntoOffset() throws Exception {
+        byte[] target = new byte[400];
+
+        try (HttpResponseInputStream inputStream = new HttpResponseInputStream()) {
+            inputStream.write(generateByteBuf());
+            assertEquals(100, inputStream.read(target, 0, 100));
+            assertEquals(156, inputStream.read(target, 100, 300));
+        }
+
+        for (int i = 0; i < 256; i++) {
+            assertEquals((byte) i, target[i]);
+        }
+    }
+
+    @Test(expected = IndexOutOfBoundsException.class)
+    public void testReadNothingBehindTheArray() throws Exception {
+        new HttpResponseInputStream().read(new byte[1], 2, 0);
+    }
+
+    @Test(timeout = 30_000)
     public void testCloseResponseStreamOnWrite() throws Exception {
         final HttpResponseInputStream inputStream = new HttpResponseInputStream();
 
         final ByteBuf buffer = generateByteBuf();
+        final ByteBuf blocked = generateByteBuf();
 
         final CountDownLatch firstWrite = new CountDownLatch(1);
 
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        Future<?> submit = executor.submit(() -> {
+        Thread writer = new Thread(() -> {
             try {
                 inputStream.write(buffer);
                 firstWrite.countDown();
-                inputStream.write(buffer);
+                inputStream.write(blocked);
             } catch (InterruptedException e) {
                 e.printStackTrace();
             }
         });
+        writer.setDaemon(true);
+        writer.start();
 
         firstWrite.await();
         assertTrue(inputStream.read() != -1);
 
-        // second write should have started
-        Thread.sleep(500L);
+        // the second write has to wait until the first buffer is read completely
+        while (writer.getState() != Thread.State.WAITING) {
+            assertTrue(writer.isAlive());
+            Thread.sleep(10L);
+        }
         inputStream.close();
 
-        submit.get();
+        writer.join();
+        assertEquals(0, buffer.refCnt());
+        assertEquals(0, blocked.refCnt());
+    }
+
+    @Test
+    public void testInterruptedWriteReleasesBuffer() throws Exception {
+        try (HttpResponseInputStream inputStream = new HttpResponseInputStream()) {
+            ByteBuf blocked = generateByteBuf();
+            inputStream.write(generateByteBuf());
+
+            // the second write has to wait until the first buffer is read
+            Thread.currentThread().interrupt();
+            assertThrows(InterruptedException.class, () -> inputStream.write(blocked));
+            assertEquals(0, blocked.refCnt());
+        }
     }
 
     @Test(expected = IOException.class)

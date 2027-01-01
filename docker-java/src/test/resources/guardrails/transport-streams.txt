@@ -1,0 +1,2 @@
+httpclient5 over unix: still waiting for connection closed (before Java 16)
+okhttp over unix: still waiting for connection closed (before Java 16)

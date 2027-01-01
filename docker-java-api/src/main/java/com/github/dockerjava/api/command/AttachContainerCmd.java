@@ -20,8 +20,6 @@ import com.github.dockerjava.api.model.Frame;
  *            - true or false, includes stdout log. Defaults to false.
  * @param stderr
  *            - true or false, includes stderr log. Defaults to false.
- * @param timestamps
- *            - true or false, if true, print timestamps for every log line. Defaults to false.
  */
 public interface AttachContainerCmd extends AsyncDockerCmd<AttachContainerCmd, Frame> {
 
@@ -34,6 +32,10 @@ public interface AttachContainerCmd extends AsyncDockerCmd<AttachContainerCmd, F
     @CheckForNull
     Boolean hasFollowStreamEnabled();
 
+    /**
+     * @deprecated has no effect, see {@link #withTimestamps(Boolean)}
+     */
+    @Deprecated
     @CheckForNull
     Boolean hasTimestampsEnabled();
 
@@ -54,6 +56,10 @@ public interface AttachContainerCmd extends AsyncDockerCmd<AttachContainerCmd, F
      */
     AttachContainerCmd withFollowStream(Boolean followStream);
 
+    /**
+     * @deprecated has no effect, because Docker has no such option for attach. Use {@link LogContainerCmd#withTimestamps(Boolean)}.
+     */
+    @Deprecated
     AttachContainerCmd withTimestamps(Boolean timestamps);
 
     AttachContainerCmd withStdOut(Boolean stdout);

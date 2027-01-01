@@ -222,6 +222,16 @@ public class DefaultDockerClientConfigTest {
         assertThat("Deserialized object mush match source object", deserialized, equalTo(EXAMPLE_CONFIG));
     }
 
+    @Test
+    public void serializableWithDockerConfigFile() {
+        DockerConfigFile dockerConfigFile = new DockerConfigFile();
+        dockerConfigFile.addAuthConfig(new AuthConfig().withRegistryAddress("registry.example.com").withUsername("user"));
+        DefaultDockerClientConfig config = new DefaultDockerClientConfig(URI.create("tcp://foo"), dockerConfigFile, "dockerConfig",
+            "apiVersion", "registryUrl", "registryUsername", "registryPassword", "registryEmail", null);
+
+        assertThat(SerializationUtils.clone(config), equalTo(config));
+    }
+
     @Test()
     public void testSslContextEmpty() {
         new DefaultDockerClientConfig(URI.create("tcp://foo"), new DockerConfigFile(), "dockerConfig", "apiVersion", "registryUrl", "registryUsername", "registryPassword", "registryEmail",
@@ -234,6 +244,44 @@ public class DefaultDockerClientConfigTest {
     public void testTlsVerifyAndCertPath() {
         new DefaultDockerClientConfig(URI.create("tcp://foo"), new DockerConfigFile(), "dockerConfig", "apiVersion", "registryUrl", "registryUsername", "registryPassword", "registryEmail",
                 new LocalDirectorySSLConfig(dockerCertPath()));
+    }
+
+    @Test
+    public void authConfigurationsContainTheConfiguredCredentials() {
+        assertEquals(Collections.singletonMap("https://registry.example.com", "configured"),
+            passwords("https://registry.example.com"));
+    }
+
+    @Test
+    public void configuredCredentialsReplaceThoseForTheSameRegistry() {
+        assertEquals(Collections.singletonMap("https://registry.example.com", "configured"),
+            passwords("https://registry.example.com", "registry.example.com"));
+    }
+
+    @Test
+    public void configuredCredentialsKeepOtherRegistries() {
+        assertEquals(2, passwords("https://registry.example.com", "other.example.com").size());
+    }
+
+    @Test
+    public void configuredCredentialsForDockerHubHaveItsOfficialAddress() {
+        for (String address : new String[] {"docker.io", "index.docker.io", AuthConfig.DEFAULT_SERVER_ADDRESS}) {
+            assertEquals(Collections.singletonMap(AuthConfig.DEFAULT_SERVER_ADDRESS, "configured"),
+                passwords(address, AuthConfig.DEFAULT_SERVER_ADDRESS, "docker.io"));
+        }
+    }
+
+    private static Map<String, String> passwords(String registryUrl, String... registriesInConfigFile) {
+        DockerConfigFile dockerConfigFile = new DockerConfigFile();
+        for (String registry : registriesInConfigFile) {
+            dockerConfigFile.addAuthConfig(new AuthConfig().withRegistryAddress(registry).withPassword("from the file"));
+        }
+        DefaultDockerClientConfig config = new DefaultDockerClientConfig(URI.create("tcp://foo"), dockerConfigFile, "dockerConfig",
+            "apiVersion", registryUrl, "user", "configured", null, null);
+
+        Map<String, String> passwords = new HashMap<>();
+        config.getAuthConfigurations().getConfigs().forEach((address, auth) -> passwords.put(address, auth.getPassword()));
+        return passwords;
     }
 
     @Test()

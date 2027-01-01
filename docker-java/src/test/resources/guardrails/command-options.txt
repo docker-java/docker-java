@@ -1,0 +1,7 @@
+AttachContainerCmd#withTimestamps(Boolean) has no effect on the request
+BuildImageCmd#withBaseDirectory(File) has no effect on the request
+CopyArchiveFromContainerCmd#withHostPath(String) has no effect on the request
+CreateContainerCmd#withVolumes(List) fails with RuntimeException for duplicates
+CreateContainerCmd#withVolumes(Volume[]) fails with RuntimeException for duplicates
+CreateImageCmd#withImageStream(InputStream) has no effect on the request
+RestartContainerCmd#withtTimeout(Integer) sends the same as withTimeout

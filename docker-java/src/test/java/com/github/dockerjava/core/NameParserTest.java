@@ -30,6 +30,13 @@ public class NameParserTest {
         NameParser.validateRepoName("namespace/repository.with.dots");
         NameParser.validateRepoName("namespace_with_underscores/repository");
         NameParser.validateRepoName("namespace/repository_with_underscores");
+        NameParser.validateRepoName("namespace/two__underscores");
+        NameParser.validateRepoName("namespace/many---dashes");
+    }
+
+    @Test(expected = InvalidRepositoryNameException.class)
+    public void testValidateRepoNameWithThreeUnderscores() throws Exception {
+        NameParser.validateRepoName("repo___sitory");
     }
 
     @Test(expected = InvalidRepositoryNameException.class)
@@ -134,6 +141,12 @@ public class NameParserTest {
     public void testResolveRepositoryNameWithNamespaceAndHostnameAndTagAndSHA256() {
         HostnameReposName resolved = NameParser.resolveRepositoryName("localhost:5000/namespace/repository:tag@sha256:sha256");
         assertEquals(new HostnameReposName("localhost:5000", "namespace/repository"), resolved);
+    }
+
+    @Test
+    public void testResolveRepositoryNameWithUppercaseHostname() {
+        HostnameReposName resolved = NameParser.resolveRepositoryName("REGISTRY/namespace/repository");
+        assertEquals(new HostnameReposName("REGISTRY", "namespace/repository"), resolved);
     }
 
     @Test(expected = InvalidRepositoryNameException.class)

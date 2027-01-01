@@ -20,12 +20,14 @@ public class SwarmJoinTokens extends DockerObject implements Serializable {
      * @since 1.24
      */
     @JsonProperty("Worker")
+    @ToString.Exclude
     private String worker;
 
     /**
      * @since 1.24
      */
     @JsonProperty("Manager")
+    @ToString.Exclude
     private String manager;
 
     /**
