@@ -1,0 +1,31 @@
+name: OOM probe (temporary)
+on:
+  push:
+    branches: [claude/project-thread-ub7ffs]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: ${{ matrix.tc.name }} ${{ matrix.load }} ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        tc: [{ name: before, ref: e3838fdf083e15b6bf38db69e55a991dd7ac757b }, { name: after, ref: 815176dbeca2f659baffd50a2f6f291ea9aac497 }]
+        load: [idle, busy]
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: testcontainers/testcontainers-java, ref: "${{ matrix.tc.ref }}", path: tc, persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: '17' }
+      - run: docker version --format 'Docker {{.Server.Version}}'; docker info --format 'cgroup v{{.CgroupVersion}}'
+      - name: Repeat the test
+        run: |
+          if [[ ${{ matrix.load }} == busy ]]; then for _ in $(seq $(nproc)); do (while :; do :; done) & done; fi
+          ./oom-probe/repeat.sh "$PWD/tc" 100
+          kill $(jobs -p) 2>/dev/null || true
+          grep BUILD tc/gradle.log
