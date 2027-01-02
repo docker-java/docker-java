@@ -30,14 +30,14 @@
 		<dependency>
 			<groupId>org.immutables</groupId>
 			<artifactId>value</artifactId>
-			<version>2.10.1</version>
+			<version>2.12.3</version>
 			<scope>provided</scope>
 		</dependency>
 
 		<dependency>
 			<groupId>net.java.dev.jna</groupId>
 			<artifactId>jna</artifactId>
-			<version>5.18.1</version>
+			<version>5.19.1</version>
 			<scope>provided</scope>
 		</dependency>
 	</dependencies>
