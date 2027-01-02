@@ -18,6 +18,10 @@ def skipMetaInfTest = System.getenv('TC_EXPECTED_SHA') == tc205
 // docker-java isn't involved (https://github.com/moby/moby/issues/41929). Pinned to 2.0.5 and to the main commit
 // of 2027-01-02, so the test runs again on newer commits, where it may be fixed.
 def skipOomTest = System.getenv('TC_EXPECTED_SHA') in [tc205, 'e3838fdf083e15b6bf38db69e55a991dd7ac757b']
+// Each of these tests compares all networks of the Docker daemon before and after it, so tests running in parallel
+// can make it fail. Fixed after 2.0.5 (https://github.com/testcontainers/testcontainers-java/pull/12181).
+def skipComposeTests = System.getenv('TC_EXPECTED_SHA') == tc205
+def composeTests = ['ComposeContainerTest', 'ComposeContainerPortViaEnvTest', 'ComposeWithIdentifierTest', 'ComposeWithNetworkTest']
 def digest = { File f -> MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
 def writeJson = { String name, data ->
     output.mkdirs()
@@ -73,6 +77,9 @@ allprojects { p ->
                 environment 'CI', 'true'
                 if (t.name == 'test' && skipOomTest) {
                     filter.excludeTestsMatching('org.testcontainers.containers.GenericContainerTest.shouldReportOOMAfterWait')
+                }
+                if (t.name == 'test' && skipComposeTests) {
+                    composeTests.each { filter.excludeTestsMatching('org.testcontainers.junit.' + it) }
                 }
                 if (t.name == 'jarFileTest' && skipMetaInfTest) {
                     filter.excludeTestsMatching('org.testcontainers.JarFileShadingTest.testMetaInf')
