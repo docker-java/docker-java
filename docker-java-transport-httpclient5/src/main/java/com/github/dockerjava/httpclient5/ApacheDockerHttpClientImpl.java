@@ -5,6 +5,8 @@ import com.github.dockerjava.transport.NamedPipeSocket;
 import com.github.dockerjava.transport.SSLConfig;
 import com.github.dockerjava.transport.UnixSocket;
 
+import org.apache.hc.client5.http.DnsResolver;
+import org.apache.hc.client5.http.SchemePortResolver;
 import org.apache.hc.client5.http.SystemDefaultDnsResolver;
 import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
 import org.apache.hc.client5.http.config.ConnectionConfig;
@@ -15,6 +17,7 @@ import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.DefaultHttpClientConnectionOperator;
 import org.apache.hc.client5.http.impl.io.ManagedHttpClientConnectionFactory;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.io.HttpClientConnectionOperator;
 import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
 import org.apache.hc.client5.http.ssl.TlsSocketStrategy;
@@ -92,12 +95,22 @@ class ApacheDockerHttpClientImpl implements DockerHttpClient {
                 throw new IllegalArgumentException("Unsupported protocol scheme: " + dockerHost);
         }
 
-        PoolingHttpClientConnectionManager connectionManager = new PoolingHttpClientConnectionManager(
-            connectionOperator,
-            null,
-            null,
-            null,
-            new ManagedHttpClientConnectionFactory(
+        // The PoolingHttpClientConnectionManager constructor taking a connection
+        // operator was removed in HttpClient 5.7, so go through the builder and
+        // supply the operator by overriding its factory method. The builder has
+        // no setter for the operator because it normally creates one itself, but
+        // ours knows how to open unix/npipe sockets.
+        PoolingHttpClientConnectionManager connectionManager = new PoolingHttpClientConnectionManagerBuilder() {
+            @Override
+            protected HttpClientConnectionOperator createConnectionOperator(
+                SchemePortResolver schemePortResolver,
+                DnsResolver dnsResolver,
+                TlsSocketStrategy tlsSocketStrategy
+            ) {
+                return connectionOperator;
+            }
+        }
+            .setConnectionFactory(new ManagedHttpClientConnectionFactory(
                 null,
                 null,
                 null,
@@ -112,8 +125,8 @@ class ApacheDockerHttpClientImpl implements DockerHttpClient {
                     return DefaultContentLengthStrategy.INSTANCE.determineLength(message);
                 },
                 null
-            )
-        );
+            ))
+            .build();
         // See https://github.com/docker-java/docker-java/pull/1590#issuecomment-870581289
         connectionManager.setDefaultSocketConfig(
             SocketConfig.copy(SocketConfig.DEFAULT)
