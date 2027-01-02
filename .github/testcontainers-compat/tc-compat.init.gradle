@@ -14,6 +14,10 @@ def output = new File(props['tcCompat.out'])
 // Later versions allow it. Pinned to the 2.0.5 commit, so this stops applying once a newer release is resolved.
 def tc205 = '5c448202ac69d073f746433d3e79f6a2bf0ec585'
 def skipMetaInfTest = System.getenv('TC_EXPECTED_SHA') == tc205
+// Docker on cgroup v2 kills this test's container without setting OOMKilled in about 1 of 12 runs, also when
+// docker-java isn't involved (https://github.com/moby/moby/issues/41929). Pinned to 2.0.5 and to the main commit
+// of 2027-01-02, so the test runs again on newer commits, where it may be fixed.
+def skipOomTest = System.getenv('TC_EXPECTED_SHA') in [tc205, 'e3838fdf083e15b6bf38db69e55a991dd7ac757b']
 def digest = { File f -> MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
 def writeJson = { String name, data ->
     output.mkdirs()
@@ -67,9 +71,7 @@ allprojects { p ->
                 outputs.upToDateWhen { false }
                 // Skips the tests that need Docker Model Runner. CI stays unset for Gradle itself, which would enable retries.
                 environment 'CI', 'true'
-                if (t.name == 'test') {
-                    // Docker on cgroup v2 kills this container without setting OOMKilled in about 1 of 12 runs,
-                    // also when docker-java isn't involved (https://github.com/moby/moby/issues/41929).
+                if (t.name == 'test' && skipOomTest) {
                     filter.excludeTestsMatching('org.testcontainers.containers.GenericContainerTest.shouldReportOOMAfterWait')
                 }
                 if (t.name == 'jarFileTest' && skipMetaInfTest) {
