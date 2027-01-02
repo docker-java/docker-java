@@ -5,6 +5,8 @@ import org.junit.Test;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Collection;
 
 import static com.google.common.collect.Collections2.transform;
@@ -66,6 +68,29 @@ public class DockerfileAddMultipleFilesTest {
         Collection<String> filesToAdd = transform(result.filesToAdd, TO_FILE_NAMES);
 
         assertThat(filesToAdd, containsInAnyOrder("emptydir", "Dockerfile", "src1", "src2"));
+    }
+
+    @Test
+    public void leadingSlashDockerignorePatterns() throws Exception {
+        File baseDir = Files.createTempDirectory("dockerignore-leading-slash").toFile();
+        File fooDir = new File(baseDir, "foo");
+        File barDir = new File(baseDir, "bar");
+        fooDir.mkdirs();
+        barDir.mkdirs();
+        Files.write(new File(baseDir, "Dockerfile").toPath(), "FROM scratch\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(baseDir, ".dockerignore").toPath(),
+                "/foo/*\n!/foo/keep.py\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(fooDir, "a.py").toPath(), new byte[0]);
+        Files.write(new File(fooDir, "keep.py").toPath(), new byte[0]);
+        Files.write(new File(barDir, "a.py").toPath(), new byte[0]);
+
+        Dockerfile dockerfile = new Dockerfile(new File(baseDir, "Dockerfile"), baseDir);
+        Dockerfile.ScannedResult result = dockerfile.parse();
+        Collection<String> filesToAdd = transform(result.filesToAdd, TO_FILE_NAMES);
+
+        // /foo/* excludes foo/a.py but not bar/a.py, and !/foo/keep.py re-includes keep.py
+        assertThat(filesToAdd, containsInAnyOrder("Dockerfile", ".dockerignore", "keep.py", "a.py"));
+        assertThat(result.ignores, containsInAnyOrder("foo/*", "!foo/keep.py"));
     }
 
     private File fileFromBuildTestResource(String resource) {
