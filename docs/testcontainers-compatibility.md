@@ -7,7 +7,7 @@ The optional **Testcontainers compatibility** workflow runs on a daily schedule,
 - **Candidate**: `build-docker-java.sh` exports the exact committed `HEAD` as `0.0.0-tccompat.<sha12>`, builds it into an isolated Maven repo while skipping Maven tests, and writes a SHA-256 manifest. A Gradle init script routes all `com.github.docker-java` modules and platforms, including shaded configurations, exclusively to that repo before project evaluation. Missing artifacts fail resolution.
 - **Control (baseline)**: Runs on the same Testcontainers commit, JDK, Docker daemon, and runner using the published Docker Java BOM version extracted from Testcontainers' core build file. Unrecognized wiring fails closed.
 - **Isolation**: `CI` is unset for Gradle to disable upstream test retries, and `--no-build-cache` is passed to expose flakes.
-- **Skipped tests**: `CI=true` is set for the test processes, so Testcontainers skips its Docker Model Runner tests as it does in its own CI. `JarFileShadingTest.testMetaInf` is excluded for Testcontainers 2.0.5 only, because that version rejects the `META-INF/LICENSE.md` added by Bouncy Castle 1.86 and newer. Both apply to the candidate and the control.
+- **Skipped tests**: `CI=true` is set for the test processes, so Testcontainers skips its Docker Model Runner tests as it does in its own CI. `JarFileShadingTest.testMetaInf` is excluded for Testcontainers 2.0.5 only, because that version rejects the `META-INF/LICENSE.md` added by Bouncy Castle 1.86 and newer. `GenericContainerTest.shouldReportOOMAfterWait` is excluded because Docker on cgroup v2 sometimes doesn't report the out-of-memory kill it waits for, whichever client is used. All of this applies to the candidate and the control.
 
 ## Artifact and shaded-core verification
 

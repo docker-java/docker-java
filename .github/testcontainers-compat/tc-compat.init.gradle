@@ -67,6 +67,11 @@ allprojects { p ->
                 outputs.upToDateWhen { false }
                 // Skips the tests that need Docker Model Runner. CI stays unset for Gradle itself, which would enable retries.
                 environment 'CI', 'true'
+                if (t.name == 'test') {
+                    // Docker on cgroup v2 kills this container without setting OOMKilled in about 1 of 12 runs,
+                    // also when docker-java isn't involved (https://github.com/moby/moby/issues/41929).
+                    filter.excludeTestsMatching('org.testcontainers.containers.GenericContainerTest.shouldReportOOMAfterWait')
+                }
                 if (t.name == 'jarFileTest' && skipMetaInfTest) {
                     filter.excludeTestsMatching('org.testcontainers.JarFileShadingTest.testMetaInf')
                 }
