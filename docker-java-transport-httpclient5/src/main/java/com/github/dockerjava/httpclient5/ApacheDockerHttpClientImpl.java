@@ -5,16 +5,17 @@ import com.github.dockerjava.transport.NamedPipeSocket;
 import com.github.dockerjava.transport.SSLConfig;
 import com.github.dockerjava.transport.UnixSocket;
 
-import org.apache.hc.client5.http.SystemDefaultDnsResolver;
+import org.apache.hc.client5.http.DnsResolver;
+import org.apache.hc.client5.http.SchemePortResolver;
 import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
-import org.apache.hc.client5.http.impl.DefaultSchemePortResolver;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.DefaultHttpClientConnectionOperator;
 import org.apache.hc.client5.http.impl.io.ManagedHttpClientConnectionFactory;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.io.HttpClientConnectionOperator;
 import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
 import org.apache.hc.client5.http.ssl.TlsSocketStrategy;
@@ -69,7 +70,6 @@ class ApacheDockerHttpClientImpl implements DockerHttpClient {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
-        HttpClientConnectionOperator connectionOperator = createConnectionOperator(dockerHost, sslContext);
 
         switch (dockerHost.getScheme()) {
             case "unix":
@@ -92,12 +92,10 @@ class ApacheDockerHttpClientImpl implements DockerHttpClient {
                 throw new IllegalArgumentException("Unsupported protocol scheme: " + dockerHost);
         }
 
-        PoolingHttpClientConnectionManager connectionManager = new PoolingHttpClientConnectionManager(
-            connectionOperator,
-            null,
-            null,
-            null,
-            new ManagedHttpClientConnectionFactory(
+        PoolingHttpClientConnectionManager connectionManager = createConnectionManagerBuilder(dockerHost)
+            .setTlsSocketStrategy(sslContext != null ?
+                new DefaultClientTlsStrategy(sslContext) : DefaultClientTlsStrategy.createSystemDefault())
+            .setConnectionFactory(new ManagedHttpClientConnectionFactory(
                 null,
                 null,
                 null,
@@ -112,8 +110,8 @@ class ApacheDockerHttpClientImpl implements DockerHttpClient {
                     return DefaultContentLengthStrategy.INSTANCE.determineLength(message);
                 },
                 null
-            )
-        );
+            ))
+            .build();
         // See https://github.com/docker-java/docker-java/pull/1590#issuecomment-870581289
         connectionManager.setDefaultSocketConfig(
             SocketConfig.copy(SocketConfig.DEFAULT)
@@ -137,27 +135,33 @@ class ApacheDockerHttpClientImpl implements DockerHttpClient {
             .build();
     }
 
-    private HttpClientConnectionOperator createConnectionOperator(
-        URI dockerHost,
-        SSLContext sslContext
-    ) {
+    // The builder is used because the constructors of PoolingHttpClientConnectionManager that accept
+    // a connection operator are internal, and HttpClient 5.7 changed their signatures.
+    private static PoolingHttpClientConnectionManagerBuilder createConnectionManagerBuilder(URI dockerHost) {
         String dockerHostScheme = dockerHost.getScheme();
         String dockerHostPath = dockerHost.getPath();
-        TlsSocketStrategy tlsSocketStrategy = sslContext != null ?
-            new DefaultClientTlsStrategy(sslContext) : DefaultClientTlsStrategy.createSystemDefault();
-        return new DefaultHttpClientConnectionOperator(
-            socksProxy -> {
-                if ("unix".equalsIgnoreCase(dockerHostScheme)) {
-                    return UnixSocket.get(dockerHostPath);
-                } else if ("npipe".equalsIgnoreCase(dockerHostScheme)) {
-                    return new NamedPipeSocket(dockerHostPath);
-                } else {
-                    return socksProxy == null ? new Socket() : new Socket(socksProxy);
-                }
-            },
-            DefaultSchemePortResolver.INSTANCE,
-            SystemDefaultDnsResolver.INSTANCE,
-            name -> "https".equalsIgnoreCase(name) ? tlsSocketStrategy : null);
+        return new PoolingHttpClientConnectionManagerBuilder() {
+            @Override
+            protected HttpClientConnectionOperator createConnectionOperator(
+                SchemePortResolver schemePortResolver,
+                DnsResolver dnsResolver,
+                TlsSocketStrategy tlsSocketStrategy
+            ) {
+                return new DefaultHttpClientConnectionOperator(
+                    socksProxy -> {
+                        if ("unix".equalsIgnoreCase(dockerHostScheme)) {
+                            return UnixSocket.get(dockerHostPath);
+                        } else if ("npipe".equalsIgnoreCase(dockerHostScheme)) {
+                            return new NamedPipeSocket(dockerHostPath);
+                        } else {
+                            return socksProxy == null ? new Socket() : new Socket(socksProxy);
+                        }
+                    },
+                    schemePortResolver,
+                    dnsResolver,
+                    name -> "https".equalsIgnoreCase(name) ? tlsSocketStrategy : null);
+            }
+        };
     }
 
     @Override
