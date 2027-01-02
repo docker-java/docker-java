@@ -51,7 +51,7 @@ jobs:
       main_ref: ${{ steps.refs.outputs.main_ref }}
       api_check: ${{ steps.refs.outputs.api_check }}
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: refs
@@ -59,7 +59,7 @@ jobs:
           TC_RELEASE_REF: ${{ inputs.tc_release_ref }}
           TC_MAIN_REF: ${{ inputs.tc_main_ref }}
         run: .github/testcontainers-compat/resolve-tc-refs.sh "$RUNNER_TEMP/refs"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: tc-compat-refs
@@ -79,14 +79,14 @@ jobs:
       TC_EXPECTED_SHA: ${{ matrix.target == 'release' && needs.resolve.outputs.release_sha || needs.resolve.outputs.main_sha }}
       CONTROL: ${{ inputs.control || 'on-failure' }}
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: testcontainers/testcontainers-java
           ref: ${{ env.TC_EXPECTED_SHA }}
@@ -171,7 +171,7 @@ jobs:
             cat "$WORK/suite/candidate/$name" >> "$GITHUB_STEP_SUMMARY" || true
             printf '\n```\n</details>\n' >> "$GITHUB_STEP_SUMMARY"
           done
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: tc-compat-${{ matrix.target }}
