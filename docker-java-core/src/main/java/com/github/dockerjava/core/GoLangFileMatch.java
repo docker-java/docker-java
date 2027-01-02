@@ -94,6 +94,14 @@ public class GoLangFileMatch {
 
     private static Pattern buildPattern(String pattern) {
         StringBuilder patternStringBuilder = new StringBuilder("^");
+        // Moby treats a leading ** followed by a literal as a suffix, even within a filename.
+        if (pattern.startsWith("**") && !pattern.startsWith("**" + File.separator)) {
+            String suffix = pattern.substring(2);
+            if (!StringUtils.containsAny(suffix, IS_WINDOWS ? "*?[]" : "*?[]\\")) {
+                patternStringBuilder.append(".*");
+                pattern = suffix;
+            }
+        }
         while (!pattern.isEmpty()) {
             pattern = appendChunkPattern(patternStringBuilder, pattern);
 
@@ -114,15 +122,6 @@ public class GoLangFileMatch {
     }
 
     private static String appendChunkPattern(StringBuilder patternStringBuilder, String pattern) {
-        if (pattern.equals("**") || pattern.startsWith("**" + File.separator)) {
-            patternStringBuilder.append("(")
-                    .append("[^").append(quote(File.separatorChar)).append("]*")
-                    .append("(")
-                    .append(quote(File.separatorChar)).append("[^").append(quote(File.separatorChar)).append("]*")
-                    .append(")*").append(")?");
-            return pattern.substring(pattern.length() == 2 ? 2 : 3);
-        }
-
         boolean inRange = false;
         int rangeFrom = 0;
         RangeParseState rangeParseState = RangeParseState.CHAR_EXPECTED;
@@ -204,7 +203,21 @@ public class GoLangFileMatch {
                     break;
                 case '*':
                     if (!inRange) {
-                        if (!isEsc) {
+                        if (!isEsc && pattern.startsWith("**", i)) {
+                            // Consecutive double-star directories need only one optional regex group.
+                            while (pattern.startsWith("**" + File.separator + "**", i)) {
+                                i += 3;
+                            }
+                            i++;
+                            if (pattern.startsWith(File.separator, i + 1)) {
+                                i++;
+                            }
+                            if (i + 1 == pattern.length()) {
+                                patternStringBuilder.append(".*");
+                            } else {
+                                patternStringBuilder.append("(.*").append(quote(File.separatorChar)).append(")?");
+                            }
+                        } else if (!isEsc) {
                             patternStringBuilder.append("[^").append(quote(File.separatorChar)).append("]*");
                         } else {
                             patternStringBuilder.append(quote(c));
