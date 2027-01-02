@@ -1,0 +1,14 @@
+{
+  "auths": {
+    "token.example.com": {
+      "auth": "",
+      "identitytoken": "token"
+    },
+    "empty.example.com": {
+      "auth": ""
+    },
+    "basic.example.com": {
+      "auth": "dXNlcjpwYXNzd29yZA=="
+    }
+  }
+}

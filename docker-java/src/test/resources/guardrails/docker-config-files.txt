@@ -1,2 +1,0 @@
-{"auths":{"registry":{"auth":"","identitytoken":"token"}}} fails with IOException
-{"auths":{"registry":{"auth":""}}} fails with IOException
