@@ -5,6 +5,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.dockerjava.api.command.DisconnectFromNetworkCmd;
 import com.github.dockerjava.api.command.DockerCmdSyncExec;
 
+import java.util.Objects;
+
 public class DisconnectFromNetworkCmdImpl extends AbstrDockerCmd<DisconnectFromNetworkCmd, Void>
         implements DisconnectFromNetworkCmd {
 
@@ -38,13 +40,13 @@ public class DisconnectFromNetworkCmdImpl extends AbstrDockerCmd<DisconnectFromN
 
     @Override
     public DisconnectFromNetworkCmd withNetworkId(String networkId) {
-        this.networkId = networkId;
+        this.networkId = Objects.requireNonNull(networkId, "networkId was not specified");
         return this;
     }
 
     @Override
     public DisconnectFromNetworkCmd withContainerId(String containerId) {
-        this.containerId = containerId;
+        this.containerId = Objects.requireNonNull(containerId, "containerId was not specified");
         return this;
     }
 
