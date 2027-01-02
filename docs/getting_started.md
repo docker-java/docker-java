@@ -127,3 +127,47 @@ Once you have it, you can start executing Docker commands:
 ```java
 dockerClient.pingCmd().exec();
 ```
+
+## Attaching a Swarm config to a service
+
+Connect your `DockerClient` to a Swarm manager and choose an unused config name.
+`ConfigSpec` exposes the name of an existing config. To create one, set the name and data on
+`createConfigCmd()`. Pass the original bytes to `withData()` and the client will Base64-encode them.
+
+This example creates a config for an NGINX home page and uses the returned ID to attach it to a `ContainerSpec`.
+
+```java
+import com.github.dockerjava.api.DockerClient;
+import com.github.dockerjava.api.model.ContainerSpec;
+import com.github.dockerjava.api.model.ContainerSpecConfig;
+import com.github.dockerjava.api.model.ContainerSpecFile;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+
+class SwarmConfigExample {
+    static ContainerSpec containerWithConfig(DockerClient dockerClient, String configName) {
+        String configId = dockerClient.createConfigCmd()
+            .withName(configName)
+            .withData("Hello from Swarm!\n".getBytes(StandardCharsets.UTF_8))
+            .exec()
+            .getId();
+
+        ContainerSpecConfig config = new ContainerSpecConfig()
+            .withConfigID(configId)
+            .withConfigName(configName)
+            .withFile(new ContainerSpecFile()
+                .withName("/usr/share/nginx/html/index.html")
+                .withUid("0")
+                .withGid("0")
+                .withMode(0444L));
+
+        return new ContainerSpec()
+            .withImage("nginx:alpine")
+            .withConfigs(Collections.singletonList(config));
+    }
+}
+```
+
+Pass the returned `ContainerSpec` to `TaskSpec.withContainerSpec()` when building your service.
+The example creates the config immediately and leaves service creation to the caller.
