@@ -27,6 +27,23 @@ public class BindTest {
     }
 
     @Test
+    public void parseWindowsPathWithForwardSlashes() {
+        assertThat(Bind.parse("G:/work/data:/app:rw"), is(new Bind("G:/work/data", new Volume("/app"), rw)));
+        assertThat(Bind.parse("c:/host:/container:ro,z"), is(new Bind("c:/host", new Volume("/container"), ro, SELContext.shared)));
+    }
+
+    @Test
+    public void parseWindowsPathWithForwardSlashesWithoutOptions() {
+        assertThat(Bind.parse("C:/host:/container"), is(new Bind("C:/host", new Volume("/container"))));
+    }
+
+    @Test
+    public void parseSingleLetterVolume() {
+        assertThat(Bind.parse("X:/app"), is(new Bind("X", new Volume("/app"))));
+        assertThat(Bind.parse("x:/app:ro"), is(new Bind("x", new Volume("/app"), ro)));
+    }
+
+    @Test
     public void parseReadWriteWindows() {
         Bind bind = Bind.parse("C:\\host:/container:rw");
         assertThat(bind.getPath(), is("C:\\host"));
