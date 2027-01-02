@@ -4,6 +4,7 @@ import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
 import java.io.Serializable;
+import java.util.Arrays;
 
 /**
  * Represents a host path being bind mounted as a {@link Volume} in a Docker container.
@@ -101,6 +102,12 @@ public class Bind extends DockerObject implements Serializable {
         try {
             // Split by ':' but not ':\' (Windows-style path)
             String[] parts = serialized.split(":(?!\\\\)");
+            // C:/host can also mean a volume named C. Only join the drive to the host path
+            // when a separate absolute container path follows, as in C:/host:/container.
+            if (parts.length >= 3 && parts[1].startsWith("/") && parts[2].startsWith("/") && parts[0].matches("[A-Za-z]")) {
+                parts[1] = parts[0] + ":" + parts[1];
+                parts = Arrays.copyOfRange(parts, 1, parts.length);
+            }
             switch (parts.length) {
             case 2: {
                 return new Bind(parts[0], new Volume(parts[1]));
