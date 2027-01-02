@@ -210,8 +210,9 @@ public class Dockerfile {
                     }
                 }
                 // base directory should at least contains Dockerfile, but better check
-            } else if (!isBaseDirectory(directory)) {
-                // add empty directory
+            } else if (!isBaseDirectory(directory) && effectiveMatchingIgnorePattern(directory) == null) {
+                // add empty directory, unless it (or a parent directory) is
+                // excluded by .dockerignore; exception patterns still apply
                 filesToAdd.add(directory);
             }
         }
